@@ -3,11 +3,14 @@ package dev.kestrel.checks.movement;
 import dev.kestrel.KestrelAC;
 import dev.kestrel.checks.BaseCheck;
 import dev.kestrel.data.PlayerData;
+import dev.kestrel.prediction.CollisionPredictor;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
+import org.bukkit.util.BoundingBox;
 
 public class PhaseCheck extends BaseCheck {
    private static final double HALF_WIDTH = 0.299;
@@ -61,16 +64,26 @@ public class PhaseCheck extends BaseCheck {
          return null;
       }
 
-      double[] xs = new double[]{location.getX() - HALF_WIDTH, location.getX() + HALF_WIDTH};
-      double[] zs = new double[]{location.getZ() - HALF_WIDTH, location.getZ() + HALF_WIDTH};
-      double[] ys = new double[]{location.getY() + 0.05, location.getY() + 1.6};
-      for (double y : ys) {
-         int blockY = (int)Math.floor(y);
-         for (double x : xs) {
-            int blockX = (int)Math.floor(x);
-            for (double z : zs) {
-               Material material = world.getBlockAt(blockX, blockY, (int)Math.floor(z)).getType();
-               if (!this.isPassable(material)) {
+      BoundingBox playerBox = new BoundingBox(
+         location.getX() - HALF_WIDTH, location.getY() + 0.001, location.getZ() - HALF_WIDTH,
+         location.getX() + HALF_WIDTH, location.getY() + 1.801, location.getZ() + HALF_WIDTH
+      );
+      int minX = (int)Math.floor(location.getX() - HALF_WIDTH);
+      int maxX = (int)Math.floor(location.getX() + HALF_WIDTH);
+      int minY = (int)Math.floor(location.getY() + 0.001);
+      int maxY = (int)Math.floor(location.getY() + 1.801);
+      int minZ = (int)Math.floor(location.getZ() - HALF_WIDTH);
+      int maxZ = (int)Math.floor(location.getZ() + HALF_WIDTH);
+      for (int x = minX; x <= maxX; x++) {
+         for (int y = minY; y <= maxY; y++) {
+            for (int z = minZ; z <= maxZ; z++) {
+               Block block = world.getBlockAt(x, y, z);
+               Material material = block.getType();
+               if (material.isAir() || this.isSoftPassable(material)) {
+                  continue;
+               }
+
+               if (CollisionPredictor.overlapsAny(playerBox, block.getCollisionShape().getBoundingBoxes())) {
                   return material.name();
                }
             }
@@ -80,17 +93,15 @@ public class PhaseCheck extends BaseCheck {
       return null;
    }
 
-   private boolean isPassable(Material material) {
-      return !material.isSolid()
-         || material == Material.WATER
+   private boolean isSoftPassable(Material material) {
+      return material == Material.WATER
          || material == Material.LAVA
-         || material.name().contains("SLAB")
-         || material.name().contains("STAIR")
-         || material.name().contains("DOOR")
-         || material.name().contains("GATE")
-         || material.name().contains("TRAPDOOR")
          || material == Material.COBWEB
          || material == Material.SNOW
+         || material == Material.POWDER_SNOW
+         || material == Material.SWEET_BERRY_BUSH
+         || material == Material.BUBBLE_COLUMN
          || material.name().contains("SCAFFOLD");
    }
+
 }

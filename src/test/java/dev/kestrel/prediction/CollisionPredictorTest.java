@@ -1,6 +1,8 @@
 package dev.kestrel.prediction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import org.bukkit.util.BoundingBox;
@@ -29,5 +31,12 @@ class CollisionPredictorTest {
       assertEquals(2.0, CollisionPredictor.clampVertical(65.0, 0.3, 1.8, 0.5, 0.5, 2.0, floor), EPS);
       List<BoundingBox> ceiling = List.of(new BoundingBox(0, 68, 0, 1, 69, 1));
       assertEquals(-2.0, CollisionPredictor.clampVertical(66.0, 0.3, 1.8, 0.5, 0.5, -2.0, ceiling), EPS);
+   }
+
+   @Test
+   void detectsOverlapWithAnyCollisionBox() {
+      BoundingBox player = new BoundingBox(0.2, 64.0, 0.2, 0.8, 65.8, 0.8);
+      assertTrue(CollisionPredictor.overlapsAny(player, List.of(new BoundingBox(0, 65, 0, 1, 66, 1))));
+      assertFalse(CollisionPredictor.overlapsAny(player, List.of(new BoundingBox(0, 63, 0, 1, 63.9, 1))));
    }
 }

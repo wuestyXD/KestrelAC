@@ -16,6 +16,7 @@
 
 ### Physics
 - Flight prediction now clamps the expected vertical move against block collision shapes when an offset looks suspicious, so slabs, ceilings and partial blocks do not require flagging to get collision compensation.
+- Phase checks the full player hitbox against actual block collision shapes instead of only material names, so open doors, trapdoors, fences and partial blocks use their real shapes.
 
 ### Checks
 - AntiKnockback now has configurable check delay, max ping, required streak and streak reset time; high-ping victims are skipped and old streaks expire.

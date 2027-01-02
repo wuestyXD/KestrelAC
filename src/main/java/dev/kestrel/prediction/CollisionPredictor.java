@@ -143,6 +143,20 @@ public final class CollisionPredictor {
       return false;
    }
 
+   public static boolean overlapsAny(BoundingBox playerBox, Iterable<BoundingBox> boxes) {
+      if (playerBox == null || boxes == null) {
+         return false;
+      }
+
+      for (BoundingBox box : boxes) {
+         if (box != null && playerBox.overlaps(box)) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
    public static double clampVerticalMove(Location from, double dy) {
       if (from == null || from.getWorld() == null || dy == 0.0) {
          return dy;
