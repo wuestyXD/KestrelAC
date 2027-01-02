@@ -219,7 +219,7 @@ public final class FreecamCaveManager implements Listener {
 
       World world = location.getWorld();
       int maxDistance = (int)Math.ceil(this.plugin.getKestrelConfig().getAntiEspCaveMaxDistance());
-      int radius = Math.max(1, maxDistance / 16);
+      int radius = Math.max(1, Math.min(maxDistance / 16, Math.max(1, Bukkit.getViewDistance())));
       int centerX = location.getBlockX() >> 4;
       int centerZ = location.getBlockZ() >> 4;
       for (int ring = 0; ring <= radius; ring++) {
@@ -462,7 +462,7 @@ public final class FreecamCaveManager implements Listener {
       }
 
       int maxDistance = (int)Math.ceil(this.plugin.getKestrelConfig().getAntiEspCaveMaxDistance());
-      int radius = Math.max(1, maxDistance / 16);
+      int radius = Math.max(1, Math.min(maxDistance / 16, Math.max(1, Bukkit.getViewDistance())));
       int centerX = viewer.getLocation().getBlockX() >> 4;
       int centerZ = viewer.getLocation().getBlockZ() >> 4;
       for (int ring = 0; ring <= radius; ring++) {

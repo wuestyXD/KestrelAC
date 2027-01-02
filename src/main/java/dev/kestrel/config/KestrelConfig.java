@@ -556,7 +556,7 @@ public class KestrelConfig {
    }
 
    public double getAntiEspCaveMaxDistance() {
-      return Math.max(16.0, this.cfg.getDouble("anticheat.anti-esp.cave-max-distance", 128.0));
+      return Math.max(16.0, Math.min(512.0, this.cfg.getDouble("anticheat.anti-esp.cave-max-distance", 128.0)));
    }
 
    public int getAntiEspCaveMaxDepth() {

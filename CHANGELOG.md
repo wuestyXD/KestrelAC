@@ -10,6 +10,7 @@
 - Block snapshot reads are cached per tick and block position instead of reading seven blocks for every movement packet.
 - Flight skips expensive foot collision scans when the block below is a full occluding block.
 - Cave index drops chunks farther than the configured radius from all players and clears their queued visibility checks.
+- Cave chunk requests and visibility queues are capped by the server view distance, so very large `cave-max-distance` values do not loop over unloaded chunk rings.
 - Anti-ESP caches per-viewer eye state and an index version, skipping container occlusion scans while the viewer and container index have not changed.
 
 ### Checks
