@@ -135,6 +135,7 @@ public class PlayerData {
    private long lastHitTime = 0L;
    private boolean awaitingKnockback = false;
    private int noKbStreak = 0;
+   private long noKbLastTimeMs = 0L;
    private int flightOffsetStreak = 0;
    private int groundSpoofStreak = 0;
    private int speedStreak = 0;
@@ -142,8 +143,7 @@ public class PlayerData {
    private double lastExpectedVelX = 0.0;
    private double lastExpectedVelZ = 0.0;
    private boolean expectingKnockback = false;
-   private final Map<String, Double> violations = new ConcurrentHashMap<>();
-   private double totalViolations = 0.0;
+   private final ViolationLedger violations = new ViolationLedger();
    private boolean flagged = false;
    private boolean whitelisted = false;
    private PredictionResult lastPrediction = null;
@@ -386,44 +386,24 @@ public class PlayerData {
       return this.scaffoldWindow.size();
    }
 
-   public synchronized void addViolation(String check, double weight) {
-      this.violations.merge(check, weight, Double::sum);
-      this.totalViolations += weight;
+   public void addViolation(String check, double weight) {
+      this.violations.add(check, weight);
    }
 
-   public synchronized void decayViolation(String check, double amount) {
-      if (amount <= 0.0) {
-         return;
-      }
-
-      double level = this.violations.getOrDefault(check, 0.0);
-      if (level <= 0.0) {
-         return;
-      }
-
-      double next = Math.max(0.0, level - amount);
-      if (next == 0.0) {
-         this.violations.remove(check);
-      } else {
-         this.violations.put(check, next);
-      }
-
-      this.totalViolations = Math.max(0.0, this.totalViolations - amount);
+   public void decayViolation(String check, double amount) {
+      this.violations.decay(check, amount);
    }
 
-   public synchronized void clearViolations(String check) {
-      Double v = this.violations.remove(check);
-      if (v != null) {
-         this.totalViolations = Math.max(0.0, this.totalViolations - v);
-      }
+   public void clearViolations(String check) {
+      this.violations.clear(check);
    }
 
    public double getViolationLevel(String check) {
-      return this.violations.getOrDefault(check, 0.0);
+      return this.violations.level(check);
    }
 
    public int getViolations(String check) {
-      return (int)Math.floor(this.getViolationLevel(check));
+      return this.violations.floorLevel(check);
    }
 
    public Location predictNextPosition() {
@@ -661,8 +641,8 @@ public class PlayerData {
       return this.joinTime;
    }
 
-   public synchronized double getTotalViolations() {
-      return this.totalViolations;
+   public double getTotalViolations() {
+      return this.violations.total();
    }
 
    public synchronized boolean isFlagged() {
@@ -802,8 +782,8 @@ public class PlayerData {
       return this.lastLocation;
    }
 
-   public synchronized Map<String, Double> getAllViolations() {
-      return Collections.unmodifiableMap(new java.util.LinkedHashMap<>(this.violations));
+   public Map<String, Double> getAllViolations() {
+      return this.violations.snapshot();
    }
 
    public LinkedList<Location> getPositionHistory() {
@@ -885,6 +865,14 @@ public class PlayerData {
 
    public void setNoKbStreak(int v) {
       this.noKbStreak = v;
+   }
+
+   public synchronized long getNoKbLastTimeMs() {
+      return this.noKbLastTimeMs;
+   }
+
+   public synchronized void setNoKbLastTimeMs(long value) {
+      this.noKbLastTimeMs = value;
    }
 
    public synchronized void registerBlockBreak() {
@@ -1375,6 +1363,8 @@ public class PlayerData {
       this.fallFlyingWindowStartMs = 0L;
       this.fallFlyingCount = 0;
       this.noFallDistance = 0.0;
+      this.noKbStreak = 0;
+      this.noKbLastTimeMs = 0L;
       this.lastMovementPacketTime = 0L;
       this.lastPositionPacketTime = 0L;
       this.blockSnapshotWorld = null;

@@ -57,6 +57,10 @@ checks:
     enabled: true
     flag-threshold: 15
     min-velocity: 0.005
+    max-ping: 200
+    check-delay-ticks: 2
+    required-streak: 3
+    streak-reset-ms: 10000
 
   # Flight: парение и ложный onGround в воздухе.
   flight:

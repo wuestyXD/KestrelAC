@@ -3,6 +3,7 @@ package dev.kestrel.checks.combat;
 import dev.kestrel.KestrelAC;
 import dev.kestrel.checks.BaseCheck;
 import dev.kestrel.data.PlayerData;
+import java.util.Locale;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -22,7 +23,9 @@ public class AntiKnockbackCheck extends BaseCheck implements Listener {
             if (this.isEnabled("antiknockback")) {
                PlayerData data = this.plugin.getPlayerDataManager().get(victim.getUniqueId());
                if (data != null) {
+                  int ignoredPing = this.plugin.getKestrelConfig().getInt("anticheat.checks.antiknockback.max-ping", 200);
                   if (!this.isLagging(data)
+                     && data.getPing() <= ignoredPing
                      && data.isLastOnGround()
                      && !victim.isInsideVehicle()
                      && !victim.isGliding()
@@ -32,6 +35,9 @@ public class AntiKnockbackCheck extends BaseCheck implements Listener {
                      && !this.isAgainstWall(victim, (Player)e.getDamager())) {
                      data.setLastHitTime(System.currentTimeMillis());
                      data.setAwaitingKnockback(true);
+                     int delayTicks = Math.max(1, this.plugin.getKestrelConfig().getInt("anticheat.checks.antiknockback.check-delay-ticks", 2));
+                     int requiredStreak = Math.max(1, this.plugin.getKestrelConfig().getInt("anticheat.checks.antiknockback.required-streak", 3));
+                     long resetMs = Math.max(1000L, this.plugin.getKestrelConfig().getLong("anticheat.checks.antiknockback.streak-reset-ms", 10000L));
                      this.plugin
                         .getServer()
                         .getScheduler()
@@ -48,10 +54,13 @@ public class AntiKnockbackCheck extends BaseCheck implements Listener {
                                           double horizVel = Math.sqrt(velX * velX + velZ * velZ);
                                           double minVel = this.plugin.getKestrelConfig().getDouble("anticheat.checks.antiknockback.min-velocity", 0.005);
                                           if (horizVel < minVel) {
-                                             data.setNoKbStreak(data.getNoKbStreak() + 1);
-                                             if (data.getNoKbStreak() >= 3) {
+                                             long now = System.currentTimeMillis();
+                                             int streak = now - data.getNoKbLastTimeMs() > resetMs ? 1 : data.getNoKbStreak() + 1;
+                                             data.setNoKbLastTimeMs(now);
+                                             data.setNoKbStreak(streak);
+                                             if (streak >= requiredStreak) {
                                                 this.flag(
-                                                   victim, data, String.format("horizVel=%.4f (min=%.3f) streak=%d", horizVel, minVel, data.getNoKbStreak()), 3
+                                                   victim, data, String.format(Locale.ROOT, "horizVel=%.4f (min=%.3f) streak=%d", horizVel, minVel, streak), 3
                                                 );
                                              }
                                           } else {
@@ -62,7 +71,7 @@ public class AntiKnockbackCheck extends BaseCheck implements Listener {
                                  }
                               }
                            },
-                           2L
+                           delayTicks
                         );
                   }
                }

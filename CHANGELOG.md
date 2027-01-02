@@ -12,6 +12,10 @@
 - Cave index drops chunks farther than the configured radius from all players and clears their queued visibility checks.
 - Anti-ESP caches per-viewer eye state and an index version, skipping container occlusion scans while the viewer and container index have not changed.
 
+### Checks
+- AntiKnockback now has configurable check delay, max ping, required streak and streak reset time; high-ping victims are skipped and old streaks expire.
+- Violation tracking moved to a synchronized ledger with isolated snapshots and clamped decay totals.
+
 ### Learning
 - The baseline priors no longer make the learning model trusted on their own. Real labeled sessions are required before predictions are used.
 - The neural model also requires real samples before it is shown as trusted.
