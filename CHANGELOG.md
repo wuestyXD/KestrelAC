@@ -10,7 +10,7 @@
 - Block snapshot reads are cached per tick and block position instead of reading seven blocks for every movement packet.
 - Flight skips expensive foot collision scans when the block below is a full occluding block.
 - Cave index drops chunks farther than the configured radius from all players and clears their queued visibility checks.
-- Anti-ESP skips viewers in worlds without indexed containers instead of rebuilding empty candidate sets.
+- Anti-ESP caches per-viewer eye state and an index version, skipping container occlusion scans while the viewer and container index have not changed.
 
 ### Learning
 - The baseline priors no longer make the learning model trusted on their own. Real labeled sessions are required before predictions are used.

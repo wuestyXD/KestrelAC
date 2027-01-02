@@ -39,6 +39,8 @@ public final class AntiEspManager implements Listener {
    private final Map<UUID, Map<Long, Set<BlockLocation>>> containersByWorld = new ConcurrentHashMap<>();
    private final Map<UUID, Long> lastResend = new ConcurrentHashMap<>();
    private final Map<UUID, Long> lastViewerChunk = new ConcurrentHashMap<>();
+   private final Map<UUID, ViewerState> viewerStates = new ConcurrentHashMap<>();
+   private long indexVersion = 0L;
    private volatile Material replacement;
    private volatile BlockData replacementData;
    private volatile boolean hideChests;
@@ -71,6 +73,7 @@ public final class AntiEspManager implements Listener {
       this.containersByWorld.clear();
       this.lastResend.clear();
       this.lastViewerChunk.clear();
+      this.viewerStates.clear();
    }
 
    private void indexLoadedChunks() {
@@ -99,7 +102,9 @@ public final class AntiEspManager implements Listener {
             keys = worldIndex.computeIfAbsent(chunkKey, key -> new HashSet<>());
          }
 
-         keys.add(BlockLocation.from(block));
+         if (keys.add(BlockLocation.from(block))) {
+            this.indexVersion++;
+         }
       }
    }
 
@@ -115,6 +120,7 @@ public final class AntiEspManager implements Listener {
 
       Set<BlockLocation> removed = worldIndex.remove(chunkKey(chunk.getX(), chunk.getZ()));
       if (removed != null && !removed.isEmpty()) {
+         this.indexVersion++;
          for (Set<BlockLocation> viewerHidden : this.hidden.values()) {
             viewerHidden.removeAll(removed);
          }
@@ -152,7 +158,9 @@ public final class AntiEspManager implements Listener {
 
       Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.computeIfAbsent(block.getWorld().getUID(), key -> new ConcurrentHashMap<>());
       long chunkKey = chunkKey(block.getX() >> 4, block.getZ() >> 4);
-      worldIndex.computeIfAbsent(chunkKey, key -> new HashSet<>()).add(BlockLocation.from(block));
+      if (worldIndex.computeIfAbsent(chunkKey, key -> new HashSet<>()).add(BlockLocation.from(block))) {
+         this.indexVersion++;
+      }
    }
 
    @EventHandler
@@ -224,12 +232,13 @@ public final class AntiEspManager implements Listener {
 
    private void removeIndexed(Block block) {
       BlockLocation key = BlockLocation.from(block);
+      boolean changed = false;
       Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.get(block.getWorld().getUID());
       if (worldIndex != null) {
          long chunkKey = chunkKey(block.getX() >> 4, block.getZ() >> 4);
          Set<BlockLocation> keys = worldIndex.get(chunkKey);
          if (keys != null) {
-            keys.remove(key);
+            changed = keys.remove(key);
             if (keys.isEmpty()) {
                worldIndex.remove(chunkKey);
             }
@@ -237,7 +246,13 @@ public final class AntiEspManager implements Listener {
       }
 
       for (Set<BlockLocation> viewerHidden : this.hidden.values()) {
-         viewerHidden.remove(key);
+         if (viewerHidden.remove(key)) {
+            changed = true;
+         }
+      }
+
+      if (changed) {
+         this.indexVersion++;
       }
    }
 
@@ -252,6 +267,8 @@ public final class AntiEspManager implements Listener {
          this.hideOther = currentHideOther;
          this.restoreAll();
          this.containersByWorld.clear();
+         this.viewerStates.clear();
+         this.indexVersion++;
          this.indexLoadedChunks();
       }
 
@@ -287,21 +304,35 @@ public final class AntiEspManager implements Listener {
          return;
       }
 
-      Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.get(world.getUID());
-      if (worldIndex == null || worldIndex.isEmpty()) {
-         this.restoreViewer(viewer);
-         return;
-      }
-
-      Set<BlockLocation> viewerHidden = this.hidden.computeIfAbsent(viewer.getUniqueId(), key -> new HashSet<>());
-      Set<BlockLocation> candidates = new HashSet<>();
+      UUID viewerId = viewer.getUniqueId();
       int chunkX = viewerLocation.getBlockX() >> 4;
       int chunkZ = viewerLocation.getBlockZ() >> 4;
-      int chunkRadius = hideEverywhere || maxDistance <= 0.0
-         ? Math.max(1, Bukkit.getViewDistance())
-         : Math.max(1, (int)Math.ceil(maxDistance / 16.0));
+      Location eye = viewer.getEyeLocation();
+      org.bukkit.util.Vector direction = eye.getDirection();
+      ViewerState previous = this.viewerStates.get(viewerId);
+      long version = this.indexVersion;
+      boolean needsRecompute = previous == null || !previous.worldId().equals(world.getUID()) || previous.version() != version;
+      if (!needsRecompute) {
+         double dx = eye.getX() - previous.x();
+         double dy = eye.getY() - previous.y();
+         double dz = eye.getZ() - previous.z();
+         double dot = direction.getX() * previous.dirX() + direction.getY() * previous.dirY() + direction.getZ() * previous.dirZ();
+         needsRecompute = dx * dx + dy * dy + dz * dz > 0.09 || dot < 0.999;
+      }
 
-      if (worldIndex != null) {
+      Set<BlockLocation> viewerHidden = this.hidden.get(viewerId);
+      if (needsRecompute) {
+         Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.get(world.getUID());
+         if (worldIndex == null || worldIndex.isEmpty()) {
+            this.restoreViewer(viewer);
+            return;
+         }
+
+         viewerHidden = this.hidden.computeIfAbsent(viewerId, key -> new HashSet<>());
+         Set<BlockLocation> candidates = new HashSet<>();
+         int chunkRadius = hideEverywhere || maxDistance <= 0.0
+            ? Math.max(1, Bukkit.getViewDistance())
+            : Math.max(1, (int)Math.ceil(maxDistance / 16.0));
          for (int dx = -chunkRadius; dx <= chunkRadius; dx++) {
             for (int dz = -chunkRadius; dz <= chunkRadius; dz++) {
                Set<BlockLocation> chunkContainers = worldIndex.get(chunkKey(chunkX + dx, chunkZ + dz));
@@ -340,24 +371,33 @@ public final class AntiEspManager implements Listener {
                }
             }
          }
+
+         for (BlockLocation key : new ArrayList<>(viewerHidden)) {
+            if (!candidates.contains(key)) {
+               this.restore(key);
+            }
+         }
+
+         this.viewerStates.put(viewerId, new ViewerState(world.getUID(), eye.getX(), eye.getY(), eye.getZ(), direction.getX(), direction.getY(), direction.getZ(), version));
       }
 
-      List<BlockLocation> stale = new ArrayList<>(viewerHidden);
-      stale.removeIf(candidates::contains);
-      for (BlockLocation key : stale) {
-         this.restore(key);
+      if (viewerHidden == null || viewerHidden.isEmpty()) {
+         return;
       }
 
       long viewerChunkKey = chunkKey(chunkX, chunkZ);
-      Long previousChunk = this.lastViewerChunk.put(viewer.getUniqueId(), viewerChunkKey);
+      Long previousChunk = this.lastViewerChunk.put(viewerId, viewerChunkKey);
       long now = System.currentTimeMillis();
       long resendInterval = Math.max(0, this.plugin.getKestrelConfig().getAntiEspResendTicks()) * 50L;
-      long previousResend = this.lastResend.getOrDefault(viewer.getUniqueId(), 0L);
+      long previousResend = this.lastResend.getOrDefault(viewerId, 0L);
       boolean chunkChanged = previousChunk == null || previousChunk != viewerChunkKey;
-      if (!viewerHidden.isEmpty() && (chunkChanged || (resendInterval > 0L && now - previousResend >= resendInterval))) {
-         this.lastResend.put(viewer.getUniqueId(), now);
+      if (chunkChanged || (resendInterval > 0L && now - previousResend >= resendInterval)) {
+         this.lastResend.put(viewerId, now);
          for (BlockLocation key : viewerHidden) {
-            viewer.sendBlockChange(new Location(world, key.x(), key.y(), key.z()), this.replacementData);
+            World keyWorld = Bukkit.getWorld(key.worldId());
+            if (keyWorld != null) {
+               viewer.sendBlockChange(new Location(keyWorld, key.x(), key.y(), key.z()), this.replacementData);
+            }
          }
       }
    }
@@ -366,6 +406,7 @@ public final class AntiEspManager implements Listener {
       Set<BlockLocation> keys = this.hidden.remove(viewer.getUniqueId());
       this.lastViewerChunk.remove(viewer.getUniqueId());
       this.lastResend.remove(viewer.getUniqueId());
+      this.viewerStates.remove(viewer.getUniqueId());
       if (keys == null) {
          return;
       }
@@ -386,6 +427,7 @@ public final class AntiEspManager implements Listener {
       this.hidden.remove(event.getPlayer().getUniqueId());
       this.lastResend.remove(event.getPlayer().getUniqueId());
       this.lastViewerChunk.remove(event.getPlayer().getUniqueId());
+      this.viewerStates.remove(event.getPlayer().getUniqueId());
    }
 
    private void restore(BlockLocation key) {
@@ -429,6 +471,8 @@ public final class AntiEspManager implements Listener {
 
    public void refresh() {
       this.containersByWorld.clear();
+      this.viewerStates.clear();
+      this.indexVersion++;
       this.indexLoadedChunks();
       this.restoreAll();
    }
@@ -468,6 +512,9 @@ public final class AntiEspManager implements Listener {
 
    private static long chunkKey(int x, int z) {
       return ((long)x << 32) ^ (z & 0xffffffffL);
+   }
+
+   private record ViewerState(UUID worldId, double x, double y, double z, double dirX, double dirY, double dirZ, long version) {
    }
 
    private record BlockLocation(UUID worldId, int x, int y, int z) {
