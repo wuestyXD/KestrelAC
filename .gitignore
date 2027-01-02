@@ -1,0 +1,25 @@
+# Gradle / build output
+.gradle/
+build/
+out/
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local
+*.log
+.env
+*.local
+
+# Example module build output
+/examples/module-example/build/
