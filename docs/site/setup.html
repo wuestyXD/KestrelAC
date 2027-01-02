@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup - KestrelAC</title>
+<meta name="description" content="Build KestrelAC, install it on Paper or Purpur, configure punishment commands and check the first launch log.">
+<link rel="icon" href="assets/plugin-icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/fonts/plex.css">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js" defer></script>
+</head>
+<body>
+<div class="doc-shell">
+<nav class="doc-nav" id="doc-nav" aria-label="Documentation">
+<div class="nav-head">
+<a class="nav-brand" href="index.html">
+<img class="nav-logo" src="assets/plugin-icon.svg" alt="" width="30" height="30">
+<span>KestrelAC</span>
+</a>
+<div class="nav-actions">
+<button id="theme-toggle" class="icon-btn" type="button" data-icon="light" aria-label="Toggle dark mode">
+<span class="icon icon-moon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg></span><span class="icon icon-sun" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"></path></svg></span>
+</button>
+<button id="nav-toggle" class="icon-btn nav-toggle" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Open navigation">
+<span class="icon icon-menu" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></span><span class="icon icon-close" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></span>
+</button>
+</div>
+</div>
+<div class="nav-links" id="nav-links">
+<div class="nav-section">Docs</div>
+<ul class="nav-list">
+<li><a href="index.html">Overview</a></li>
+<li><a href="tutorial.html">Quick start (RU)</a></li>
+</ul>
+<div class="nav-section">Players</div>
+<ul class="nav-list">
+<li><a href="players.html">Player guide</a></li>
+<li><a href="rules.html">Rules and checks</a></li>
+<li><a href="faq.html">Player FAQ</a></li>
+</ul>
+<div class="nav-section">Technicians</div>
+<ul class="nav-list">
+<li><a href="setup.html" aria-current="page">Setup</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="learning.html">Learning</a></li>
+<li><a href="network.html">Anti-ESP</a></li>
+<li><a href="development.html">Development</a></li>
+</ul>
+<div class="nav-foot">
+<div class="nav-foot-links">
+<a href="https://modrinth.com/plugin/kestrelac">Modrinth</a>
+<a href="https://discord.gg/uzCAvUavCr">Discord</a>
+<a href="https://github.com/wuestyXD/KestrelAC">GitHub</a>
+</div>
+<span>v3.1.0</span>
+</div>
+</div>
+</nav>
+<main class="doc-main">
+<header class="page-head">
+<h1>Setup</h1>
+<p class="lede">Build the plugin, install it on a test server, and check the first launch log.</p>
+</header>
+
+<h2>Build</h2>
+<pre><code>./gradlew clean build</code></pre>
+<p>The jar is written to <code>build/libs/KestrelAC-3.1.0.jar</code>.</p>
+
+<h2>Install</h2>
+<ol>
+<li>Stop the server.</li>
+<li>Copy <code>KestrelAC-3.1.0.jar</code> into <code>plugins/</code>.</li>
+<li>Optionally install ProtocolLib into <code>plugins/</code>.</li>
+<li>Start the server.</li>
+</ol>
+
+<h2>First launch log</h2>
+<pre><code>[Kestrel] Initializing model
+[Kestrel] Pre-training done. Samples: 800. Predictions active
+[Learning] Mode HYBRID | sessions 0 | memory 1 MB / limit 1024 MB
+[Packets] Registered ordered packet listeners (main-thread processing).
+Enabled in 3 world(s). Checks: 18 | Threads: 8</code></pre>
+
+<h2>Configuration files</h2>
+<pre><code>plugins/KestrelAC/config.yml          general settings, anti-esp, wall visibility, punishment
+plugins/KestrelAC/checks.yml          thresholds and tuning for every check
+plugins/KestrelAC/algorithms.yml      learning, memory, providers
+plugins/KestrelAC/punishments.yml     fancy-ban animation and {duration}</code></pre>
+<p>If a key is missing from a config file, the plugin adds it back with the default value and a <code># добавлено</code> comment. A damaged YAML file is copied to <code>.broken</code> and recreated from defaults.</p>
+
+<h2>Core configuration</h2>
+<pre><code>anticheat:
+  punishment:
+    enabled: true
+    type: fancy-ban
+    require-total-threshold: true
+    commands:
+      - "litebans:ban {player} {duration} {reason}"
+    setback-message: "&cMovement blocked by KestrelAC"
+    setback-cooldown-seconds: 10
+
+  anti-esp:
+    enabled: true
+    mode: occluded
+    interval-ticks: 5
+    max-distance: 0
+    resend-ticks: 40
+    occlude-glass: true
+    edge-safe: true
+    hide-caves: true
+    cave-max-distance: 128
+    cave-max-depth: 128
+    cave-min-depth: 3
+    cave-min-cover: 2
+
+  wall-visibility:
+    enabled: true
+    interval-ticks: 5
+    max-distance: 32
+    occlude-glass: false</code></pre>
+
+<h2>Checks configuration</h2>
+<pre><code>checks:
+  movement:
+    teleport-grace-ms: 750
+    velocity-grace-ms: 500
+    collision-aware: true
+
+  flight:
+    offset-threshold: 0.05
+    required-streak: 3
+    ground-spoof-streak: 3
+
+  speed:
+    multiplier: 1.10
+    required-streak: 2
+    flag-cooldown-ms: 150
+    soft-speed-advantage-blocks: 1.5
+    soft-speed-advantage-decay: 0.10
+
+  elytra:
+    boost-grace-ms: 4000
+    fly-grace-ms: 1000
+    fly-window-ms: 3000
+    min-window-ticks: 30
+    max-window-dy: -0.5
+    max-window-horizontal: 1.0
+    boost-acceleration: 2.5
+    boost-speed: 10.0
+    speed-retention: 0.8
+    hard-speed-cap: 12.0
+    flag-cooldown-ms: 1500
+    toggle-window-ms: 2500
+    toggle-count: 12
+
+  jesus:
+    min-water-ticks: 8
+    min-vertical-speed: 0.08
+
+  spider:
+    min-wall-ticks: 10
+    flag-threshold: 15
+
+  killaura:
+    max-cps: 30
+    angle-threshold: 75.0
+    hitbox-margin: 0.15
+    hitbox-streak: 3
+    snap-angle: 60.0
+    snap-window-ms: 120
+    snap-required: 4
+    snap-reset-ms: 2500
+    multi-target-count: 3
+    multi-target-window-ms: 600</code></pre>

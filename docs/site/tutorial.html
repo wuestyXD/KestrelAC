@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Гайд по использованию - KestrelAC</title>
+<meta name="description" content="Пошаговый туториал по установке, настройке наказаний и проверке флагов KestrelAC.">
+<link rel="icon" href="assets/plugin-icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/fonts/plex.css">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js" defer></script>
+</head>
+<body>
+<div class="doc-shell">
+<nav class="doc-nav" id="doc-nav" aria-label="Documentation">
+<div class="nav-head">
+<a class="nav-brand" href="index.html">
+<img class="nav-logo" src="assets/plugin-icon.svg" alt="" width="30" height="30">
+<span>KestrelAC</span>
+</a>
+<div class="nav-actions">
+<button id="theme-toggle" class="icon-btn" type="button" data-icon="light" aria-label="Toggle dark mode">
+<span class="icon icon-moon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg></span><span class="icon icon-sun" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"></path></svg></span>
+</button>
+<button id="nav-toggle" class="icon-btn nav-toggle" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Open navigation">
+<span class="icon icon-menu" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></span><span class="icon icon-close" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></span>
+</button>
+</div>
+</div>
+<div class="nav-links" id="nav-links">
+<div class="nav-section">Docs</div>
+<ul class="nav-list">
+<li><a href="index.html">Overview</a></li>
+<li><a href="tutorial.html" aria-current="page">Quick start (RU)</a></li>
+</ul>
+<div class="nav-section">Players</div>
+<ul class="nav-list">
+<li><a href="players.html">Player guide</a></li>
+<li><a href="rules.html">Rules and checks</a></li>
+<li><a href="faq.html">Player FAQ</a></li>
+</ul>
+<div class="nav-section">Technicians</div>
+<ul class="nav-list">
+<li><a href="setup.html">Setup</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="learning.html">Learning</a></li>
+<li><a href="network.html">Anti-ESP</a></li>
+<li><a href="development.html">Development</a></li>
+</ul>
+<div class="nav-foot">
+<div class="nav-foot-links">
+<a href="https://modrinth.com/plugin/kestrelac">Modrinth</a>
+<a href="https://discord.gg/uzCAvUavCr">Discord</a>
+<a href="https://github.com/wuestyXD/KestrelAC">GitHub</a>
+</div>
+<span>v3.1.0</span>
+</div>
+</div>
+</nav>
+<main class="doc-main">
+<header class="page-head">
+<h1>Гайд по использованию</h1>
+<p class="lede">Пошаговый туториал для админов и игроков: как установить KestrelAC, настроить наказания, проверить флаги и не сломать сервер.</p>
+</header>
+
+<h2>1. Что нужно для установки</h2>
+<ul>
+<li>Сервер <strong>Paper</strong> или <strong>Purpur</strong> (1.20.1+ и современные 26.x сборки).</li>
+<li><strong>Java 17</strong> или новее.</li>
+<li><strong>ProtocolLib</strong> для пакетных проверок. Без него работают только anti-ESP и скрытие за стенами.</li>
+</ul>
+<p>Положите <code>KestrelAC-3.1.0.jar</code> и <code>ProtocolLib.jar</code> в папку <code>plugins/</code> и перезапустите сервер. После первого запуска появятся:</p>
+<pre><code>plugins/KestrelAC/config.yml        # общие настройки, наказания, anti-ESP, пещеры, видимость
+plugins/KestrelAC/checks.yml        # пороги и настройки всех проверок
+plugins/KestrelAC/algorithms.yml    # обучение, модель, API, общий порог VL
+plugins/KestrelAC/punishments.yml   # анимация fancy-ban и {duration}</code></pre>
+<p>Проверьте, что плагин загрузился: <code>/kestrel info</code>. Там же видно количество сессий обучения, память и статус модели.</p>
+
+<h2>2. Быстрый старт для админа</h2>
+<ol>
+<li>Запустите сервер и выполните <code>/kestrel info</code>.</li>
+<li>Проверьте <code>config.yml</code> и <code>checks.yml</code>. В стандартном шаблоне все опции объяснены русскими комментариями через <code>#</code>. Если ключ удалить, плагин вернёт его со значением по умолчанию и комментарием <code>добавлено</code>.</li>
+<li>Оставьте стандартные пороги на первые дни и просто смотрите алерты в консоли и чате.</li>
+<li>Для наблюдения за игроком используйте <code>/kestrel flags &lt;ник&gt;</code>.</li>
+<li>После правок конфигов выполняйте <code>/kestrel reload</code>.</li>
+</ol>
+<div class="doc-card">
+<p><strong>Важно:</strong> наказание срабатывает только когда превышены <strong>оба</strong> порога: <code>flag-threshold</code> конкретной проверки и общий <code>engine.flag-threshold</code> в <code>algorithms.yml</code> (по умолчанию 80), если включено <code>require-total-threshold: true</code>.</p>
+</div>
+
+<h2>3. Наказания</h2>
+<p>В <code>config.yml</code> в блоке <code>anticheat.punishment</code> выберите тип. Своих <code>/ban</code> и <code>/kick</code> у плагина нет: он выполняет команды из <code>anticheat.punishment.commands</code> от имени консоли.</p>
+<div class="table-scroll"><table>
+<thead><tr><th>Режим</th><th>Что делает</th></tr></thead>
+<tbody>
+<tr><td><code>command</code></td><td>Сразу выполняет команды из <code>commands</code>.</td></tr>
+<tr><td><code>setback</code></td><td>Возвращает игрока на последнюю безопасную позицию. Пауза задаётся в <code>setback-cooldown-seconds</code>.</td></tr>
+<tr><td><code>fancy-ban</code></td><td>Проигрывает анимацию из <code>punishments.yml</code> (подъём, заморозка, частицы, звуки, выброс инвентаря), затем выполняет <code>commands</code>.</td></tr>
+</tbody>
+</table></div>
+<p>В командах работают плейсхолдеры <code>{player}</code>, <code>{check}</code>, <code>{reason}</code> и <code>{duration}</code>. <code>{duration}</code> берётся из <code>punishments.yml</code> (ключ <code>sequence.duration</code>). Пример для LiteBans:</p>
+<pre><code>punishment:
+  type: fancy-ban
+  commands:
+    - "litebans:ban {player} {duration} {reason}"</code></pre>
+<div class="doc-card">
+<p><strong>Важно:</strong> наказание срабатывает только когда превышены <strong>оба</strong> порога: <code>flag-threshold</code> конкретной проверки и общий <code>engine.flag-threshold</code> в <code>algorithms.yml</code> (по умолчанию 80), если включено <code>require-total-threshold: true</code>.</p>
+</div>
+<p>Если хотите сначала протестировать античит без наказаний, поставьте <code>enabled: false</code> в блоке <code>punishment</code>: алерты и флаги продолжат работать.</p>
+
+<h2>4. Команды</h2>
+<pre><code>/kestrel info                    # статус плагина и модели
+/kestrel flags &lt;ник&gt;             # открыть нарушения игрока
+/kestrel whitelist &lt;ник&gt;         # полный обход проверок для игрока
+/kestrel train cheat &lt;ник&gt;       # сказать модели, что игрок был читером
+/kestrel train legit &lt;ник&gt;       # сказать модели, что игрок честный
+/kestrel reset learning          # очистить все накопленные сессии
+/kestrel algorithms              # список алгоритмов модели
+/kestrel model info              # состояние модели и провайдера
+/kestrel model test &lt;ник&gt;        # проверить оценку игрока моделью
+/kestrel anti-esp info           # сколько блоков скрыто и настройки
+/kestrel anti-esp refresh        # пересчитать anti-ESP
+/kestrel debug &lt;ник&gt; [on|off]    # логи движения и пакетов игрока
+/kestrel scripts                 # список загруженных скриптов
+/kestrel modules                 # список Java-модулей из modules/
+/kestrel links                   # ссылки на Modrinth и Discord
+/kestrel reload                  # перезагрузить конфиги и скрипты
+/kestrel alerts                  # включить/выключить алерты в чате для себя</code></pre>
+<p>Псевдоним основной команды: <code>/kac</code>. Сообщения <code>/kestrel debug</code> пишутся в консоль только если в <code>config.yml</code> включено <code>debug: true</code>.</p>
+
+<h2>5. Права</h2>
+<div class="table-scroll"><table>
+<thead><tr><th>Право</th><th>По умолчанию</th><th>Зачем</th></tr></thead>
+<tbody>
+<tr><td><code>kestrel.admin</code></td><td>op</td><td>Доступ к <code>/kestrel</code></td></tr>
+<tr><td><code>kestrel.alerts</code></td><td>op</td><td>Получать алерты о нарушениях</td></tr>
+<tr><td><code>kestrel.bypass</code></td><td>false</td><td>Полный обход всех проверок и скрытий</td></tr>
+<tr><td><code>kestrel.exempt.&lt;проверка&gt;</code></td><td>false</td><td>Исключение из одной проверки, например <code>kestrel.exempt.speed</code></td></tr>
+</tbody>
+</table></div>
+<p>Права можно выдавать через LuckPerms или другой менеджер прав. Не выдавайте <code>kestrel.bypass</code> обычным игрокам.</p>
+
+<h2>6. Что проверяет KestrelAC</h2>
+<h3>Бой</h3>
+<ul>
+<li><strong>KillAura</strong>: поворот камеры по стоящей цели, атака мимо реального хитбокса, слишком большой угол, частая смена целей, CPS.</li>
+<li><strong>Reach</strong>: удар дальше допустимой дистанции с учётом оружия и пинга.</li>
+<li><strong>FastBow</strong>, <strong>AntiKnockback</strong>, опционально <strong>AutoArmor</strong>.</li>
+</ul>
+<h3>Движение</h3>
+<ul>
+<li><strong>Speed</strong>: скользящее окно по позициям, учитывает Soul Speed, Jump Boost, лёд, элитру и отбрасывание.</li>
+<li><strong>Flight</strong>: парение и ложный <code>onGround</code>; учитывает реальные формы блоков, сущности под ногами и элитру.</li>
+<li><strong>Elytra</strong>: только явный ховер на месте, абсурдные бусты и спам переключения. Фейерверки и прыжки с элитрой не считаются читом.</li>
+<li><strong>Spider</strong>, <strong>Jesus</strong>, <strong>NoFall</strong>, <strong>Phase</strong>, <strong>Timer</strong>.</li>
+</ul>
+<h3>Действия игрока</h3>
+<ul>
+<li><strong>Scaffold</strong>: блоки прямо под ногами на бегу, когда игрок не смотрит вниз.</li>
+<li><strong>FastPlace</strong>, <strong>FastBreak</strong>, <strong>BadPackets</strong>, <strong>InventoryMove</strong>, <strong>Regen</strong>.</li>
+</ul>
+
+<h2>7. Anti-ESP, пещеры и скрытие за стенами</h2>
+<h3>Anti-ESP и анти-фрикам</h3>
+<p>Плагин заменяет контейнеры и подземные пещеры заглушкой для клиента, когда игрок не должен их видеть. Поверхность, деревья, вода и постройки не трогаются: сканируются только блоки ниже поверхности земли с достаточным слоем твёрдых блоков сверху.</p>
+<pre><code>anti-esp:
+  hide-chests: true
+  hide-caves: true
+  cave-max-distance: 128       # радиус в блоках
+  cave-max-depth: 128          # глубина от поверхности
+  cave-min-depth: 3            # ближе к поверхности не трогать
+  cave-min-cover: 2            # минимум твёрдых блоков над пещерой
+  cave-scan-columns-per-tick: 128
+  cave-checks-per-tick: 200</code></pre>
+<p>Фрикам не наказывается: клиенту просто не отправляют скрытое содержимое. Если на сервере мало TPS или много игроков, уменьшите <code>cave-scan-columns-per-tick</code> и <code>cave-checks-per-tick</code>, либо уменьшите <code>cave-max-distance</code>. После правок: <code>/kestrel reload</code>.</p>
+<h3>Скрытие за стенами</h3>
+<p>Игрок и его ник остаются видимыми за стеной, но броня и предметы в руках скрываются, пока нет линии обзора. Когда игрок выходит из-за угла, экипировка возвращается сразу, с предсказанием на один тик. Настройки в <code>wall-visibility</code>: <code>max-distance</code>, <code>interval-ticks</code>, <code>occlude-glass</code>.</p>
+
+<h2>8. Обучение и скрипты</h2>
+<p>В <code>algorithms.yml</code> выберите режим:</p>
+<ul>
+<li><code>CHECKS</code> - только проверки, без модели.</li>
+<li><code>LEARNING</code> - проверки плюс обучаемая модель.</li>
+<li><code>HYBRID</code> - оба режима, рекомендуется по умолчанию.</li>
+</ul>
+<p>Модель учится на сессиях игроков и подсказках админа:</p>
+<pre><code>/kestrel train cheat Nick   # отметить как читера
+/kestrel train legit Nick   # отметить как честного
+/kestrel model test Nick    # посмотреть вероятность чита
+/kestrel reset learning     # сбросить обучение</code></pre>
+<p>Модель не снижает пороги и не банит сама: она только добавляет осторожность при низкой вероятности чита и влияет на alert-скоринг. Решение о наказании всегда за проверками и их порогами.</p>
+<h3>Скрипты</h3>
+<p>Свои проверки и алгоритмы лежат в <code>plugins/KestrelAC/scripts/checks</code> и <code>scripts/algorithms</code>. Это JavaScript в песочнице на Rhino, с лимитом времени выполнения. Триггеры: <code>move</code>, <code>attack</code>, <code>block_place</code>, <code>block_break</code>, <code>use_item</code>, <code>inventory_click</code>, <code>combat_end</code>. После добавления файла выполните <code>/kestrel scripts</code> и <code>/kestrel reload</code>. В комплекте есть примеры и <code>AuraBait</code> - приманка для ауры.</p>
+
+<h2>9. Если игрок жалуется на ложный бан</h2>
+<ol>
+<li>Посмотрите <code>/kestrel flags &lt;ник&gt;</code>: какая проверка и какой VL.</li>
+<li>Проверьте, нет ли у игрока лагов, соулспида, прыгучести, элитры или фейерверков. Под такие случаи уже есть grace-периоды.</li>
+<li>Если считаете игрока честным: <code>/kestrel train legit &lt;ник&gt;</code>, при необходимости <code>/kestrel whitelist &lt;ник&gt;</code> или выдайте <code>kestrel.exempt.&lt;проверка&gt;</code>.</li>
+<li>Для общей настройки поднимите <code>flag-threshold</code> проверки или общий <code>engine.flag-threshold</code>, затем <code>/kestrel reload</code>.</li>
+<li>Разбан: <code>/pardon &lt;ник&gt;</code> или через бан-лист сервера.</li>
+</ol>
+<p>Для диагностики включите <code>debug: true</code> и <code>/kestrel debug &lt;ник&gt; on</code>, затем смотрите консоль. Не оставляйте debug включённым постоянно.</p>
+
+<h2>10. Частые проблемы</h2>
+<ul>
+<li><strong>Не работают пакетные проверки</strong> - не установлен или устарел ProtocolLib. На Paper 26.3 используйте ProtocolLib 5.4+, предупреждение об untested version можно игнорировать.</li>
+<li><strong>Пещеры всё ещё видны</strong> - проверьте, что в конфиге <code>hide-caves: true</code>, <code>cave-max-depth</code>/<code>cave-max-distance</code> достаточные, и что конфиг мигрировал до версии 7. После обновления jar перезапустите сервер или выполните <code>/kestrel reload</code>.</li>
+<li><strong>Проседает TPS</strong> - уменьшите <code>cave-scan-columns-per-tick</code>, <code>cave-checks-per-tick</code>, отключите <code>debug</code>.</li>
+<li><strong>Не редактируется конфиг</strong> - проверьте права на папку <code>plugins/KestrelAC/</code> у пользователя, от которого запущен сервер.</li>
+</ul>
+
+<h2>11. Памятка игроку</h2>
+<ul>
+<li>Читы, макросы, KillAura, Fly, Speed, Scaffold и прочие модификации запрещены.</li>
+<li>Честные фейерверки, элитра, лёд, Soul Speed и обычная стройка не банятся.</li>
+<li>Если вы считаете бан ошибкой, напишите админу ник и время бана.</li>
+</ul>
+<p>Связь и новости: <a href="https://discord.gg/uzCAvUavCr">Discord KestrelAC</a>.</p>
+<div class="doc-footer">
+<span>KestrelAC 3.1.0 · Wuesty</span>
+<div class="foot-links">
+<a href="https://modrinth.com/plugin/kestrelac">Modrinth</a>
+<a href="https://discord.gg/uzCAvUavCr">Discord</a>
+<a href="https://github.com/wuestyXD/KestrelAC">GitHub</a>
+</div>
+</div>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,67 @@
+# Changelog
+
+## 3.1.0
+
+### Checks
+
+- Packet checks for combat, movement and player actions with per-check thresholds, total VL threshold and violation decay.
+- KillAura: hitbox angle, ray misses, aim rotation, rotation snaps, multi-target bursts and CPS.
+- Reach: item attack range component, attribute fallback and ping compensation.
+- Speed: sliding movement window, sprint bounds, potion, jump boost, Soul Speed and ice handling; sustained soft speed above the base limit accumulates advantage and flags separately from the hard tolerance.
+- Flight, Elytra, Spider, Jesus, NoFall, Phase and Timer checks with collision, ping and state handling.
+- Scaffold, FastPlace, FastBreak, BadPackets, InventoryMove, Regen, FastBow, AntiKnockback and optional AutoArmor.
+- Nearby entity lookup for combat checks with a world fallback for distant targets.
+
+### Anti-ESP and visibility
+
+- Container replacement behind occluding blocks or everywhere with `mode: always`.
+- Underground cave hiding for freecam: only blocks below the surface with enough solid cover are replaced and restored when visible again.
+- Wall visibility: player and nametag stay visible, armor and held items are hidden until line of sight returns.
+
+### Learning and extensions
+
+- Session learning with `CHECKS`, `LEARNING` and `HYBRID` modes and a memory-bounded session store.
+- Local algorithms (`gaussian`, `network`, `heuristic`) and optional HTTP provider with local fallback.
+- Sandboxed Rhino scripts for checks and algorithms, plus `AuraBait` decoy check.
+- Java extension API with `ServiceLoader` modules from `plugins/KestrelAC/modules`.
+- `watch` level in `/kestrel flags`, model training commands and CSV export.
+
+### Config and punishments
+
+- Punishments run commands configured in `anticheat.punishment.commands` with `{player}`, `{check}`, `{reason}` and `{duration}` placeholders.
+- `command`, `setback` and `fancy-ban` punishment types; `punishments.yml` controls the animation and its settings.
+- Automatic config migrations, validation warnings and command messages with a consistent format.
+- Plugin loads without ProtocolLib; packet checks are disabled in that case.
+
+### Fixes
+
+- Script trigger `inventory_click` now receives window click packets regardless of the AutoArmor setting and on modern protocol versions.
+- `/kestrel alerts` actually stops alerts for the player; receivers are tracked on join/quit instead of falling back to the permission check on every broadcast.
+- NoFall counts each fall once: landing waits briefly for the fall damage event, cancelled damage counts as protected, and only a missing event records a suspicious fall.
+- AutoArmor and FastBreak listeners are registered without ProtocolLib; AutoArmor is enabled by default now that it uses armor change events.
+- `use_item_on` parsing uses ProtocolLib's moving block position wrapper first, with NMS reflection only as a fallback.
+- Removed the old multi-target ratio flag that double-counted the same burst as the new target burst check; aim snap and target burst thresholds are more conservative.
+- Phase checks all hitbox corners at feet and head height instead of only two center blocks.
+- Dropped packet bursts trigger the teleport grace to avoid movement false positives after main-thread backlog.
+- Startup check count reports all 19 built-in checks.
+- README states the required JDK 21/17 for the bundled Gradle; JDK 27 is not supported by Gradle 8.10.2.
+- NoFall accumulates descent distance across packets instead of checking a single movement packet.
+- FastPlace ignores non-block items and clicks on interactable blocks unless sneaking.
+- FastBreak counts actual block breaks from `BlockBreakEvent` instead of dig stop packets.
+- AutoArmor uses `PlayerArmorChangeEvent` to detect multiple armor changes within one tick.
+- Scaffold only treats placing blocks under feet while looking up as suspicious; Spider requires low horizontal speed and ignores ladders and vines.
+- Regen accounts for the active regeneration effect level interval.
+- Removed the stationary-target aim rotation heuristic that flagged normal mouse movement.
+- Remote model provider is cached and queried asynchronously on the main thread; violation decay runs on the main thread and session feature extraction takes a synchronized snapshot.
+- Safer defaults: setback punishment with no commands, occluded container hiding and lower cave scanning budgets.
+- Config split: `checks.yml` now holds all check settings; old `anticheat.checks` sections are migrated automatically.
+- Config files self-heal on startup and reload: missing keys are re-added with defaults and a `# добавлено` comment, broken YAML is backed up to `.broken` and regenerated.
+
+### Other
+
+- Static documentation site in `docs/site/` with Russian quick-start tutorial.
+- Gradle build, GitHub Actions CI and JUnit tests, including tests for config merging, alert subscriptions, check rules and NoFall fall tracking.
+
+## 3.0.0
+
+- Initial public release: packet checks, local learning model, anti-ESP, wall visibility, scripts, Java extension API and configurable punishment commands.

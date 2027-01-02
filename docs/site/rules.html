@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rules and checks - KestrelAC</title>
+<meta name="description" content="Common behaviours that trigger KestrelAC checks and how lag, ping and bypass permissions are handled.">
+<link rel="icon" href="assets/plugin-icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/fonts/plex.css">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js" defer></script>
+</head>
+<body>
+<div class="doc-shell">
+<nav class="doc-nav" id="doc-nav" aria-label="Documentation">
+<div class="nav-head">
+<a class="nav-brand" href="index.html">
+<img class="nav-logo" src="assets/plugin-icon.svg" alt="" width="30" height="30">
+<span>KestrelAC</span>
+</a>
+<div class="nav-actions">
+<button id="theme-toggle" class="icon-btn" type="button" data-icon="light" aria-label="Toggle dark mode">
+<span class="icon icon-moon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg></span><span class="icon icon-sun" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"></path></svg></span>
+</button>
+<button id="nav-toggle" class="icon-btn nav-toggle" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Open navigation">
+<span class="icon icon-menu" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></span><span class="icon icon-close" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></span>
+</button>
+</div>
+</div>
+<div class="nav-links" id="nav-links">
+<div class="nav-section">Docs</div>
+<ul class="nav-list">
+<li><a href="index.html">Overview</a></li>
+<li><a href="tutorial.html">Quick start (RU)</a></li>
+</ul>
+<div class="nav-section">Players</div>
+<ul class="nav-list">
+<li><a href="players.html">Player guide</a></li>
+<li><a href="rules.html" aria-current="page">Rules and checks</a></li>
+<li><a href="faq.html">Player FAQ</a></li>
+</ul>
+<div class="nav-section">Technicians</div>
+<ul class="nav-list">
+<li><a href="setup.html">Setup</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="learning.html">Learning</a></li>
+<li><a href="network.html">Anti-ESP</a></li>
+<li><a href="development.html">Development</a></li>
+</ul>
+<div class="nav-foot">
+<div class="nav-foot-links">
+<a href="https://modrinth.com/plugin/kestrelac">Modrinth</a>
+<a href="https://discord.gg/uzCAvUavCr">Discord</a>
+<a href="https://github.com/wuestyXD/KestrelAC">GitHub</a>
+</div>
+<span>v3.1.0</span>
+</div>
+</div>
+</nav>
+<main class="doc-main">
+<header class="page-head">
+<h1>Rules and checks</h1>
+<p class="lede">These are the common behaviors that can trigger the anti-cheat. Normal lag spikes can also trigger checks, so the plugin includes ping limits and cooldowns.</p>
+</header>
+
+<h2>Combat</h2>
+<ul>
+<li>Aimbot with impossible angle snapping, or Killaura rotating the camera between hits on a stationary target.</li>
+<li>Killaura that attacks multiple targets with impossible consistency.</li>
+<li>Reach attacks beyond the configured hitbox limit.</li>
+<li>Attacks aimed outside the target's real hitbox, typical for expanded client hitboxes.</li>
+</ul>
+
+<h2>Movement</h2>
+<ul>
+<li>Flight, speed, spider, water walk (including standing on the water surface) and phase patterns.</li>
+<li>Elytra fly (sustained hovering or climbing without rockets), elytra boost speed spikes and repeated flight toggles.</li>
+<li>Timer manipulation that changes packet interval.</li>
+<li>NoFall that removes expected fall damage.</li>
+</ul>
+
+<h2>Interaction</h2>
+<ul>
+<li>FastPlace and FastBreak above human rates.</li>
+<li>Scaffold patterns that bridge without normal player turns.</li>
+<li>InventoryMove with movement while an inventory is open.</li>
+</ul>
+
+<h2>Allowed and exempt</h2>
+<ul>
+<li>Server operators can grant <code>kestrel.bypass</code>.</li>
+<li>Specific checks can be granted with <code>kestrel.exempt.<check></code>.</li>
+<li>High-ping players are limited by the lag compensation settings.</li>
+</ul>
+<div class="doc-footer">
+<span>KestrelAC 3.1.0 · Wuesty</span>
+<div class="foot-links">
+<a href="https://modrinth.com/plugin/kestrelac">Modrinth</a>
+<a href="https://discord.gg/uzCAvUavCr">Discord</a>
+<a href="https://github.com/wuestyXD/KestrelAC">GitHub</a>
+</div>
+</div>
+</main>
+</div>
+</body>
+</html>

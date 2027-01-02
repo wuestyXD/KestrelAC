@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build and extend - KestrelAC</title>
+<meta name="description" content="Build KestrelAC from source and add custom checks, algorithms, scripts and Java modules.">
+<link rel="icon" href="assets/plugin-icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/fonts/plex.css">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js" defer></script>
+</head>
+<body>
+<div class="doc-shell">
+<nav class="doc-nav" id="doc-nav" aria-label="Documentation">
+<div class="nav-head">
+<a class="nav-brand" href="index.html">
+<img class="nav-logo" src="assets/plugin-icon.svg" alt="" width="30" height="30">
+<span>KestrelAC</span>
+</a>
+<div class="nav-actions">
+<button id="theme-toggle" class="icon-btn" type="button" data-icon="light" aria-label="Toggle dark mode">
+<span class="icon icon-moon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg></span><span class="icon icon-sun" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"></path></svg></span>
+</button>
+<button id="nav-toggle" class="icon-btn nav-toggle" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Open navigation">
+<span class="icon icon-menu" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></span><span class="icon icon-close" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></span>
+</button>
+</div>
+</div>
+<div class="nav-links" id="nav-links">
+<div class="nav-section">Docs</div>
+<ul class="nav-list">
+<li><a href="index.html">Overview</a></li>
+<li><a href="tutorial.html">Quick start (RU)</a></li>
+</ul>
+<div class="nav-section">Players</div>
+<ul class="nav-list">
+<li><a href="players.html">Player guide</a></li>
+<li><a href="rules.html">Rules and checks</a></li>
+<li><a href="faq.html">Player FAQ</a></li>
+</ul>
+<div class="nav-section">Technicians</div>
+<ul class="nav-list">
+<li><a href="setup.html">Setup</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="learning.html">Learning</a></li>
+<li><a href="network.html">Anti-ESP</a></li>
+<li><a href="development.html" aria-current="page">Development</a></li>
+</ul>
+<div class="nav-foot">
+<div class="nav-foot-links">
+<a href="https://modrinth.com/plugin/kestrelac">Modrinth</a>
+<a href="https://discord.gg/uzCAvUavCr">Discord</a>
+<a href="https://github.com/wuestyXD/KestrelAC">GitHub</a>
+</div>
+<span>v3.1.0</span>
+</div>
+</div>
+</nav>
+<main class="doc-main">
+<header class="page-head">
+<h1>Build and extend</h1>
+<p class="lede">Build from source or register a new detection algorithm without touching existing checks.</p>
+</header>
+
+<h2>Build and test</h2>
+<pre><code>./gradlew clean build</code></pre>
+
+<h2>Register an algorithm</h2>
+<p>Algorithms implement <code>dev.kestrel.ml.algorithms.DetectionAlgorithm</code>, and custom checks extend <code>dev.kestrel.api.ExtensionCheck</code>. Both are discovered with <code>ServiceLoader</code> from jars in <code>plugins/KestrelAC/modules</code>, so you do not need to rebuild the plugin.</p>
+<pre><code>public final class MyAlgorithm implements DetectionAlgorithm {
+   @Override
+   public String id() {
+      return "my_algorithm";
+   }
+
+   @Override
+   public boolean isReady(PlayerData data) {
+      return true;
+   }
+
+   @Override
+   public double score(PlayerData data) {
+      return 0.0;
+   }
+}</code></pre>
+<p>List the implementation in <code>META-INF/services/dev.kestrel.ml.algorithms.DetectionAlgorithm</code>, build the jar and copy it into <code>plugins/KestrelAC/modules</code>. Enable its id in <code>plugins/KestrelAC/algorithms.yml</code>:</p>
+<pre><code>engine:
+  algorithms: [gaussian, my_algorithm]</code></pre>
+<p>An <code>ExtensionCheck</code> declares <code>name()</code>, receives hooks such as <code>onMove</code>, <code>onAttack</code> and <code>onBlockPlace</code>, and reports through <code>flag(player, data, detail, weight)</code>. The example module in <code>examples/module-example/</code> contains both a check and an algorithm and builds with <code>./build.sh</code>. Check loaded modules with <code>/kestrel modules</code>.</p>
+
+<h2>Scripts without Java</h2>
+<p>Admins can add checks and algorithms as sandboxed JavaScript files. Full API and examples are saved to <code>plugins/KestrelAC/scripts/README.txt</code>.</p>
+<pre><code>// plugins/KestrelAC/scripts/checks/example.js
+check({
+  name: "ExampleBurst",
+  trigger: ["combat_end", "attack"],
+  weight: 2,
+  threshold: 15,
+  handler: function (ctx) {
+    if (ctx.trigger === "combat_end") {
+      ctx.state.decoy = ctx.spawnDecoy({ distance: 2.7, durationMs: 5000 });
+      return false;
+    }
+    if (ctx.targetIsDecoy && ctx.targetDecoyId === ctx.state.decoy) {
+      return { detail: "hit decoy", weight: 3 };
+    }
+    return false;
+  }
+});</code></pre>
+<pre><code>// plugins/KestrelAC/scripts/algorithms/my_algo.js
+algorithm({
+  id: "my_algo",
+  score: function (ctx) {
+    return Math.min(1, ctx.features.cps * 0.5 + ctx.features.multi_target * 0.5);
+  }
+});</code></pre>
+<p>Add the algorithm id to <code>engine.algorithms</code> and run <code>/kestrel reload</code>. Built-in <code>AuraBait</code> uses the same API: an invisible decoy is spawned after a kill or an escaped opponent, and three hits flag the player and add watch level.</p>
+
+<h2>Documentation site</h2>
+<p>The static site lives in <code>docs/site/</code>.</p>
+<pre><code>cd docs/site
+python3 -m http.server 8080</code></pre>
+<p>Then open <code>http://127.0.0.1:8080/</code>.</p>
+<div class="doc-footer">
+<span>KestrelAC 3.1.0 · Wuesty</span>
+<div class="foot-links">
+<a href="https://modrinth.com/plugin/kestrelac">Modrinth</a>
+<a href="https://discord.gg/uzCAvUavCr">Discord</a>
+<a href="https://github.com/wuestyXD/KestrelAC">GitHub</a>
+</div>
+</div>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KestrelAC - anticheat for Paper that learns your server</title>
+<meta name="description" content="Packet-aware anticheat for Paper and Purpur: movement, combat and interaction checks, a local learning model, anti-ESP and configurable punishment commands.">
+<link rel="icon" href="assets/plugin-icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/fonts/plex.css">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js" defer></script>
+</head>
+<body>
+<div class="doc-shell">
+<nav class="doc-nav" id="doc-nav" aria-label="Documentation">
+<div class="nav-head">
+<a class="nav-brand" href="index.html">
+<img class="nav-logo" src="assets/plugin-icon.svg" alt="" width="30" height="30">
+<span>KestrelAC</span>
+</a>
+<div class="nav-actions">
+<button id="theme-toggle" class="icon-btn" type="button" data-icon="light" aria-label="Toggle dark mode">
+<span class="icon icon-moon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg></span><span class="icon icon-sun" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"></path></svg></span>
+</button>
+<button id="nav-toggle" class="icon-btn nav-toggle" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Open navigation">
+<span class="icon icon-menu" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></span><span class="icon icon-close" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></span>
+</button>
+</div>
+</div>
+<div class="nav-links" id="nav-links">
+<div class="nav-section">Docs</div>
+<ul class="nav-list">
+<li><a href="index.html" aria-current="page">Overview</a></li>
+<li><a href="tutorial.html">Quick start (RU)</a></li>
+</ul>
+<div class="nav-section">Players</div>
+<ul class="nav-list">
+<li><a href="players.html">Player guide</a></li>
+<li><a href="rules.html">Rules and checks</a></li>
+<li><a href="faq.html">Player FAQ</a></li>
+</ul>
+<div class="nav-section">Technicians</div>
+<ul class="nav-list">
+<li><a href="setup.html">Setup</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="learning.html">Learning</a></li>
+<li><a href="network.html">Anti-ESP</a></li>
+<li><a href="development.html">Development</a></li>
+</ul>
+<div class="nav-foot">
+<div class="nav-foot-links">
+<a href="https://modrinth.com/plugin/kestrelac">Modrinth</a>
+<a href="https://discord.gg/uzCAvUavCr">Discord</a>
+<a href="https://github.com/wuestyXD/KestrelAC">GitHub</a>
+</div>
+<span>v3.1.0</span>
+</div>
+</div>
+</nav>
+<main class="doc-main">
+<section class="hero">
+<div class="hero-copy">
+<h1>Anticheat for Paper that learns your server</h1>
+<p class="lede">KestrelAC reads movement, combat and interaction packets, learns from sessions you mark as cheat or legit, and runs the punishment commands you configure.</p>
+<div class="hero-actions">
+<a class="btn btn-primary" href="setup.html">Install KestrelAC</a>
+<a class="btn btn-secondary" href="tutorial.html">Quick start</a>
+</div>
+<p class="hero-meta"><span>Paper / Purpur</span><span>·</span><span>Java 17+</span><span>·</span><span>ProtocolLib optional</span></p>
+</div>
+<figure class="hero-figure">
+<div class="console" aria-label="Sample /kestrel flags output">
+<div class="console-top">
+<span class="console-app"><img src="assets/plugin-icon.svg" alt="" width="20" height="20">KestrelAC</span>
+<span class="console-status">HYBRID · 18 checks</span>
+</div>
+<div class="console-body">
+<p class="console-cmd"><span>/kestrel flags</span> <b>wuesty</b></p>
+<p class="console-player">wuesty</p>
+<ul class="flags">
+<li><span class="flag-name">Speed</span><span class="flag-bar" aria-hidden="true"><i style="width:60%"></i></span><span class="flag-vl">12.0</span></li>
+<li><span class="flag-name">Reach</span><span class="flag-bar" aria-hidden="true"><i style="width:30%"></i></span><span class="flag-vl">6.0</span></li>
+<li><span class="flag-name">Timer</span><span class="flag-bar" aria-hidden="true"><i style="width:20%"></i></span><span class="flag-vl">4.0</span></li>
+</ul>
+<div class="console-rule"></div>
+<p class="console-row"><span>Total VL <strong>32.0</strong></span><span>Watch <strong>12.5</strong>/100</span></p>
+<p class="console-row"><span>Kestrel score <strong>0.412</strong></span><span class="tone">suspicious</span></p>
+</div>
+</div>
+<figcaption class="console-caption">Sample <code>/kestrel flags</code> output</figcaption>
+</figure>
+</section>
+
+<h2>What this plugin does</h2>
+<div class="spec-list">
+<div class="spec-row"><h3>Movement, combat, interaction</h3><p>Real-time checks on the packet stream, including Speed, Flight, Elytra, Scaffold, Reach, KillAura and Timer.</p></div>
+<div class="spec-row"><h3>Local learning model</h3><p>Learns from sessions administrators mark as cheat or legit. The model never lowers thresholds or punishes on its own.</p></div>
+<div class="spec-row"><h3>Sessions on disk</h3><p>Learned sessions stay in <code>plugins/KestrelAC</code>, so the model survives restarts.</p></div>
+<div class="spec-row"><h3>Optional API model</h3><p>Point <code>algorithms.yml</code> at your own endpoint. If it fails, the plugin falls back to the local ensemble.</p></div>
+<div class="spec-row"><h3>Anti-ESP and wall visibility</h3><p>Hides underground caves and containers from freecam, and hides equipment behind walls while keeping the nametag visible.</p></div>
+</div>
+
+<h2>Memory behavior</h2>
+<p>The learning store allocates only the memory it currently uses. A 1024 MB limit does not reserve 1024 MB at startup: the dataset grows in powers of two until it reaches the configured limit.</p>
+<div class="doc-card">
+<p><strong>Current store:</strong> reported as <code>used MB / limit MB</code> in <code>/kestrel info</code>.</p>
+<p><strong>After reset:</strong> <code>/kestrel reset learning</code> releases the allocated dataset buffer.</p>
+</div>
+
+<h2>Requirements</h2>
+<ul>
+<li>Java 17 or newer.</li>
+<li>Paper, Purpur or a compatible Bukkit fork.</li>
+<li>ProtocolLib for packet checks. Anti-ESP and wall visibility work without it.</li>
+</ul>
+
+<h2>Next steps</h2>
+<ul class="next-list">
+<li><a href="players.html"><span><span class="next-title">Player guide</span><span class="next-desc">What the anticheat watches, what it does not do, and how to appeal a flag.</span></span><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span></a></li>
+<li><a href="setup.html"><span><span class="next-title">Setup</span><span class="next-desc">Build the jar, install it on Paper or Purpur, and configure punishment commands.</span></span><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span></a></li>
+<li><a href="learning.html"><span><span class="next-title">Learning</span><span class="next-desc">Train the model, read scores and keep memory bounded.</span></span><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span></a></li>
+</ul>
+<div class="doc-footer">
+<span>KestrelAC 3.1.0 · Wuesty</span>
+<div class="foot-links">
+<a href="https://modrinth.com/plugin/kestrelac">Modrinth</a>
+<a href="https://discord.gg/uzCAvUavCr">Discord</a>
+<a href="https://github.com/wuestyXD/KestrelAC">GitHub</a>
+</div>
+</div>
+</main>
+</div>
+</body>
+</html>

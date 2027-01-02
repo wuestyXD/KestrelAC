@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commands - KestrelAC</title>
+<meta name="description" content="Every /kestrel and /kac subcommand for status, flags, learning, anti-ESP, scripts and modules.">
+<link rel="icon" href="assets/plugin-icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/fonts/plex.css">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js" defer></script>
+</head>
+<body>
+<div class="doc-shell">
+<nav class="doc-nav" id="doc-nav" aria-label="Documentation">
+<div class="nav-head">
+<a class="nav-brand" href="index.html">
+<img class="nav-logo" src="assets/plugin-icon.svg" alt="" width="30" height="30">
+<span>KestrelAC</span>
+</a>
+<div class="nav-actions">
+<button id="theme-toggle" class="icon-btn" type="button" data-icon="light" aria-label="Toggle dark mode">
+<span class="icon icon-moon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg></span><span class="icon icon-sun" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"></path></svg></span>
+</button>
+<button id="nav-toggle" class="icon-btn nav-toggle" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Open navigation">
+<span class="icon icon-menu" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></span><span class="icon icon-close" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></span>
+</button>
+</div>
+</div>
+<div class="nav-links" id="nav-links">
+<div class="nav-section">Docs</div>
+<ul class="nav-list">
+<li><a href="index.html">Overview</a></li>
+<li><a href="tutorial.html">Quick start (RU)</a></li>
+</ul>
+<div class="nav-section">Players</div>
+<ul class="nav-list">
+<li><a href="players.html">Player guide</a></li>
+<li><a href="rules.html">Rules and checks</a></li>
+<li><a href="faq.html">Player FAQ</a></li>
+</ul>
+<div class="nav-section">Technicians</div>
+<ul class="nav-list">
+<li><a href="setup.html">Setup</a></li>
+<li><a href="commands.html" aria-current="page">Commands</a></li>
+<li><a href="learning.html">Learning</a></li>
+<li><a href="network.html">Anti-ESP</a></li>
+<li><a href="development.html">Development</a></li>
+</ul>
+<div class="nav-foot">
+<div class="nav-foot-links">
+<a href="https://modrinth.com/plugin/kestrelac">Modrinth</a>
+<a href="https://discord.gg/uzCAvUavCr">Discord</a>
+<a href="https://github.com/wuestyXD/KestrelAC">GitHub</a>
+</div>
+<span>v3.1.0</span>
+</div>
+</div>
+</nav>
+<main class="doc-main">
+<header class="page-head">
+<h1>Commands</h1>
+<p class="lede">Every command is under <code>/kestrel</code>, with <code>/kac</code> as an alias. All of them require <code>kestrel.admin</code>.</p>
+</header>
+
+<h2>Status and flags</h2>
+<div class="table-scroll"><table>
+<thead><tr><th>Command</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td><code>/kestrel info</code></td><td>Show plugin version, model state, learning sessions and memory use.</td></tr>
+<tr><td><code>/kestrel flags &lt;player&gt;</code></td><td>Show violations, total VL, watch level and last model score.</td></tr>
+<tr><td><code>/kestrel whitelist &lt;player&gt;</code></td><td>Toggle full check bypass for one player.</td></tr>
+<tr><td><code>/kestrel debug &lt;player&gt; [on|off]</code></td><td>Log movement packets and flags for one player.</td></tr>
+</tbody>
+</table></div>
+
+<h2>Learning</h2>
+<div class="table-scroll"><table>
+<thead><tr><th>Command</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td><code>/kestrel train cheat &lt;player&gt;</code></td><td>Mark the current session as cheat and train on it.</td></tr>
+<tr><td><code>/kestrel train legit &lt;player&gt;</code></td><td>Mark the current session as legit and train on it.</td></tr>
+<tr><td><code>/kestrel reset learning</code></td><td>Clear learned sessions and release the dataset buffer.</td></tr>
+<tr><td><code>/kestrel export csv</code></td><td>Write the current dataset to <code>learning/export.csv</code>.</td></tr>
+</tbody>
+</table></div>
+<p>Training commands need <code>engine.learn-from-mistakes: true</code> in <code>algorithms.yml</code>.</p>
+
+<h2>Model and algorithms</h2>
+<div class="table-scroll"><table>
+<thead><tr><th>Command</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td><code>/kestrel algorithms</code></td><td>List registered and enabled detection algorithms.</td></tr>
+<tr><td><code>/kestrel model info</code></td><td>Show the active provider, enabled algorithms and API URL.</td></tr>
+<tr><td><code>/kestrel model provider &lt;local|api&gt;</code></td><td>Switch between the local ensemble and the configured API endpoint.</td></tr>
+<tr><td><code>/kestrel model test &lt;player&gt;</code></td><td>Run the current provider for one player and print the cheat chance.</td></tr>
+</tbody>
+</table></div>
+
+<h2>Anti-ESP and extensions</h2>
+<div class="table-scroll"><table>
+<thead><tr><th>Command</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td><code>/kestrel anti-esp info</code></td><td>Show anti-ESP state, replacement block and hidden block count.</td></tr>
+<tr><td><code>/kestrel anti-esp refresh</code></td><td>Restore hidden blocks and run anti-ESP again.</td></tr>
+<tr><td><code>/kestrel scripts</code></td><td>List loaded script checks and script algorithms.</td></tr>
+<tr><td><code>/kestrel modules</code></td><td>List loaded Java modules from <code>plugins/KestrelAC/modules</code>.</td></tr>
+</tbody>
+</table></div>
+
+<h2>Server</h2>
+<div class="table-scroll"><table>
+<thead><tr><th>Command</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td><code>/kestrel reload</code></td><td>Reload configs, scripts and modules from disk.</td></tr>
+<tr><td><code>/kestrel alerts</code></td><td>Toggle alerts for yourself.</td></tr>
+<tr><td><code>/kestrel links</code></td><td>Show Modrinth and Discord links.</td></tr>
+</tbody>
+</table></div>
+
+<h2>Punishments</h2>
+<p>KestrelAC has no built-in ban or kick commands and does not replace <code>/ban</code> or <code>/kick</code>. Punishments run the commands listed in <code>anticheat.punishment.commands</code> from the console. Placeholders: <code>{player}</code>, <code>{check}</code>, <code>{reason}</code> and <code>{duration}</code>. See <a href="setup.html">Setup</a> and the <a href="tutorial.html">quick start</a>.</p>
+<div class="doc-footer">
+<span>KestrelAC 3.1.0 · Wuesty</span>
+<div class="foot-links">
+<a href="https://modrinth.com/plugin/kestrelac">Modrinth</a>
+<a href="https://discord.gg/uzCAvUavCr">Discord</a>
+<a href="https://github.com/wuestyXD/KestrelAC">GitHub</a>
+</div>
+</div>
+</main>
+</div>
+</body>
+</html>

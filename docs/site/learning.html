@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learning - KestrelAC</title>
+<meta name="description" content="How KestrelAC trains its local model, reads scores, bounds memory and runs external model providers.">
+<link rel="icon" href="assets/plugin-icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/fonts/plex.css">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js" defer></script>
+</head>
+<body>
+<div class="doc-shell">
+<nav class="doc-nav" id="doc-nav" aria-label="Documentation">
+<div class="nav-head">
+<a class="nav-brand" href="index.html">
+<img class="nav-logo" src="assets/plugin-icon.svg" alt="" width="30" height="30">
+<span>KestrelAC</span>
+</a>
+<div class="nav-actions">
+<button id="theme-toggle" class="icon-btn" type="button" data-icon="light" aria-label="Toggle dark mode">
+<span class="icon icon-moon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg></span><span class="icon icon-sun" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"></path></svg></span>
+</button>
+<button id="nav-toggle" class="icon-btn nav-toggle" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Open navigation">
+<span class="icon icon-menu" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></span><span class="icon icon-close" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></span>
+</button>
+</div>
+</div>
+<div class="nav-links" id="nav-links">
+<div class="nav-section">Docs</div>
+<ul class="nav-list">
+<li><a href="index.html">Overview</a></li>
+<li><a href="tutorial.html">Quick start (RU)</a></li>
+</ul>
+<div class="nav-section">Players</div>
+<ul class="nav-list">
+<li><a href="players.html">Player guide</a></li>
+<li><a href="rules.html">Rules and checks</a></li>
+<li><a href="faq.html">Player FAQ</a></li>
+</ul>
+<div class="nav-section">Technicians</div>
+<ul class="nav-list">
+<li><a href="setup.html">Setup</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="learning.html" aria-current="page">Learning</a></li>
+<li><a href="network.html">Anti-ESP</a></li>
+<li><a href="development.html">Development</a></li>
+</ul>
+<div class="nav-foot">
+<div class="nav-foot-links">
+<a href="https://modrinth.com/plugin/kestrelac">Modrinth</a>
+<a href="https://discord.gg/uzCAvUavCr">Discord</a>
+<a href="https://github.com/wuestyXD/KestrelAC">GitHub</a>
+</div>
+<span>v3.1.0</span>
+</div>
+</div>
+</nav>
+<main class="doc-main">
+<header class="page-head">
+<h1>Learning</h1>
+<p class="lede">The plugin compares marked cheat sessions with marked legit sessions and averages the enabled algorithms.</p>
+</header>
+
+<h2>Modes</h2>
+<div class="table-scroll"><table>
+<tr><th>Mode</th><th>Behavior</th></tr>
+<tr><td><code>CHECKS</code></td><td>Rule checks only.</td></tr>
+<tr><td><code>LEARNING</code></td><td>Rule checks plus the learning model.</td></tr>
+<tr><td><code>HYBRID</code></td><td>Rule checks, learning model and all configured algorithms.</td></tr>
+</table></div>
+
+<h2>How to teach it</h2>
+<p>The Gaussian model starts with a built-in baseline (100 pseudo-sessions per class, <code>engine.baseline: true</code>), so it produces usable probabilities right after install. Real sessions are blended in: cheat labels are added when a player crosses punishment thresholds or with <code>/kestrel train cheat</code>, legit labels on quit for clean sessions after two minutes and with <code>/kestrel train legit</code>.</p>
+<ol>
+<li>Watch a player long enough to produce a useful session.</li>
+<li>Run <code>/kestrel train cheat Player</code> or <code>/kestrel train legit Player</code>.</li>
+<li>Wait for the model to cross <code>engine.min-samples</code> for both classes.</li>
+</ol>
+<p>Logits are temperature-scaled (divider 8) to avoid collapsing to 0/1. The model and the script <code>watch</code> level only add caution to check thresholds (+2 when cheat probability is at most 0.2); they never lower thresholds or trigger bans themselves.</p>
+
+<h2>Movement timing</h2>
+<p>Movement checks process position packets in order once per server tick. Speed is measured over the elapsed tick time instead of a single packet, and timer detection compares the average packet interval over a window. This stops jitter and packet bursts from resetting flight streaks.</p>
+
+<h2>Algorithm list</h2>
+<div class="table-scroll"><table>
+<tr><th>Algorithm</th><th>Purpose</th></tr>
+<tr><td><code>gaussian</code></td><td>Learns class distributions from marked sessions.</td></tr>
+<tr><td><code>network</code></td><td>Runs the local network scorer.</td></tr>
+<tr><td><code>heuristic</code></td><td>Fallback based on violation ratio.</td></tr>
+<tr><td><code>script:&lt;id&gt;</code></td><td>Any algorithm registered from <code>scripts/algorithms/*.js</code> and listed in <code>engine.algorithms</code>.</td></tr>
+</table></div>
+
+<h2>External model</h2>
+<p>File: <code>plugins/KestrelAC/algorithms.yml</code></p>
+<pre><code>engine:
+  provider: api
+  baseline: true
+  api:
+    url: "https://your-endpoint.invalid/predict"
+    key: ""
+    model: "small-anticheat"
+    timeout-ms: 2000</code></pre>
+<p>The API provider posts the same numeric feature vector and expects a value or JSON field such as <code>cheatProbability</code>, <code>probability</code> or <code>score</code>. If the endpoint fails, the plugin falls back to the local ensemble.</p>
+
+<h2>Memory bounding</h2>
+<p>The store is bounded by <code>algorithms.yml: engine.memory-limit-mb</code>, but it starts with a small buffer and grows only when a labeled session is added. It never reserves the configured limit on server start.</p>
+<pre><code>/kestrel info</code></pre>
+<p>Output includes <code>Memory used MB / limit MB</code> and the current enrolled sessions.</p>
+<div class="doc-footer">
+<span>KestrelAC 3.1.0 · Wuesty</span>
+<div class="foot-links">
+<a href="https://modrinth.com/plugin/kestrelac">Modrinth</a>
+<a href="https://discord.gg/uzCAvUavCr">Discord</a>
+<a href="https://github.com/wuestyXD/KestrelAC">GitHub</a>
+</div>
+</div>
+</main>
+</div>
+</body>
+</html>
