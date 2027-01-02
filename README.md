@@ -14,7 +14,7 @@ Prebuilt jars are on [Modrinth](https://modrinth.com/plugin/kestrelac). Sources 
 ./gradlew build
 ```
 
-Build with JDK 21 or 17. The project targets Java 17, but the bundled Gradle 8.10.2 does not support newer JDKs such as 27. The jar is written to `build/libs/KestrelAC-3.1.0.jar`. Drop it into `plugins/`, optionally add ProtocolLib, and restart the server. Files are created in `plugins/KestrelAC/`:
+Build with JDK 21 or 17. The project targets Java 17, but the bundled Gradle 8.10.2 does not support newer JDKs such as 27. The jar is written to `build/libs/KestrelAC-3.2.0.jar`. Drop it into `plugins/`, optionally add ProtocolLib, and restart the server. Files are created in `plugins/KestrelAC/`:
 
 - `config.yml` - general plugin settings, anti-ESP, wall visibility, punishment commands
 - `checks.yml` - thresholds and tuning for every check

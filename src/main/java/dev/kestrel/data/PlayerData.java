@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
@@ -159,6 +160,11 @@ public class PlayerData {
    private Material southBlock;
    private Material eastBlock;
    private Material westBlock;
+   private UUID blockSnapshotWorld;
+   private int blockSnapshotX;
+   private int blockSnapshotY;
+   private int blockSnapshotZ;
+   private long blockSnapshotBucket = -1L;
 
    public PlayerData(Player player) {
       this.uuid = player.getUniqueId();
@@ -668,14 +674,36 @@ public class PlayerData {
    }
 
    public void updateBlockSnapshot(Location location) {
-      Block feet = location.getBlock();
+      World world = location.getWorld();
+      if (world == null) {
+         return;
+      }
+
+      int x = location.getBlockX();
+      int y = location.getBlockY();
+      int z = location.getBlockZ();
+      long bucket = System.currentTimeMillis() / 50L;
+      if (bucket == this.blockSnapshotBucket
+         && world.getUID().equals(this.blockSnapshotWorld)
+         && x == this.blockSnapshotX
+         && y == this.blockSnapshotY
+         && z == this.blockSnapshotZ) {
+         return;
+      }
+
+      Block feet = world.getBlockAt(x, y, z);
       this.feetBlock = feet.getType();
-      this.headBlock = feet.getRelative(BlockFace.UP).getType();
-      this.belowBlock = feet.getRelative(BlockFace.DOWN).getType();
-      this.northBlock = feet.getRelative(BlockFace.NORTH).getType();
-      this.southBlock = feet.getRelative(BlockFace.SOUTH).getType();
-      this.eastBlock = feet.getRelative(BlockFace.EAST).getType();
-      this.westBlock = feet.getRelative(BlockFace.WEST).getType();
+      this.headBlock = world.getBlockAt(x, y + 1, z).getType();
+      this.belowBlock = world.getBlockAt(x, y - 1, z).getType();
+      this.northBlock = world.getBlockAt(x, y, z - 1).getType();
+      this.southBlock = world.getBlockAt(x, y, z + 1).getType();
+      this.eastBlock = world.getBlockAt(x + 1, y, z).getType();
+      this.westBlock = world.getBlockAt(x - 1, y, z).getType();
+      this.blockSnapshotWorld = world.getUID();
+      this.blockSnapshotX = x;
+      this.blockSnapshotY = y;
+      this.blockSnapshotZ = z;
+      this.blockSnapshotBucket = bucket;
    }
 
    public Material getFeetBlock() {
@@ -1349,6 +1377,8 @@ public class PlayerData {
       this.noFallDistance = 0.0;
       this.lastMovementPacketTime = 0L;
       this.lastPositionPacketTime = 0L;
+      this.blockSnapshotWorld = null;
+      this.blockSnapshotBucket = -1L;
    }
 
    public synchronized void startSession() {

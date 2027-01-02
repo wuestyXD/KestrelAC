@@ -18,13 +18,25 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockFadeEvent;
+import org.bukkit.event.block.BlockFromToEvent;
+import org.bukkit.event.block.BlockGrowEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.BlockSpreadEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
+import org.bukkit.event.player.PlayerBucketFillEvent;
+import org.bukkit.event.world.StructureGrowEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -562,12 +574,110 @@ public final class FreecamCaveManager implements Listener {
 
    @EventHandler
    public void onBlockExplode(BlockExplodeEvent event) {
+      if (this.enabled()) {
+         this.scheduleRefresh(event.blockList());
+      }
+   }
+
+   @EventHandler
+   public void onEntityExplode(EntityExplodeEvent event) {
+      if (this.enabled()) {
+         this.scheduleRefresh(event.blockList());
+      }
+   }
+
+   @EventHandler
+   public void onEntityChangeBlock(EntityChangeBlockEvent event) {
+      if (this.enabled()) {
+         this.scheduleBlockRefresh(event.getBlock().getLocation());
+      }
+   }
+
+   @EventHandler
+   public void onPistonExtend(BlockPistonExtendEvent event) {
+      if (this.enabled()) {
+         this.scheduleBlockRefresh(event.getBlock().getLocation());
+         for (Block block : event.getBlocks()) {
+            this.scheduleBlockRefresh(block.getLocation());
+            this.scheduleBlockRefresh(block.getRelative(event.getDirection()).getLocation());
+         }
+      }
+   }
+
+   @EventHandler
+   public void onPistonRetract(BlockPistonRetractEvent event) {
+      if (this.enabled()) {
+         this.scheduleBlockRefresh(event.getBlock().getLocation());
+         for (Block block : event.getBlocks()) {
+            this.scheduleBlockRefresh(block.getLocation());
+            this.scheduleBlockRefresh(block.getRelative(event.getDirection()).getLocation());
+         }
+      }
+   }
+
+   @EventHandler
+   public void onBucketEmpty(PlayerBucketEmptyEvent event) {
+      if (this.enabled()) {
+         this.scheduleBlockRefresh(event.getBlock().getLocation());
+      }
+   }
+
+   @EventHandler
+   public void onBucketFill(PlayerBucketFillEvent event) {
+      if (this.enabled()) {
+         this.scheduleBlockRefresh(event.getBlock().getLocation());
+      }
+   }
+
+   @EventHandler
+   public void onBlockSpread(BlockSpreadEvent event) {
+      if (this.enabled()) {
+         this.scheduleBlockRefresh(event.getBlock().getLocation());
+      }
+   }
+
+   @EventHandler
+   public void onBlockFromTo(BlockFromToEvent event) {
+      if (this.enabled()) {
+         this.scheduleBlockRefresh(event.getToBlock().getLocation());
+      }
+   }
+
+   @EventHandler
+   public void onBlockFade(BlockFadeEvent event) {
+      if (this.enabled()) {
+         this.scheduleBlockRefresh(event.getBlock().getLocation());
+      }
+   }
+
+   @EventHandler
+   public void onBlockGrow(BlockGrowEvent event) {
+      if (this.enabled()) {
+         this.scheduleBlockRefresh(event.getBlock().getLocation());
+      }
+   }
+
+   @EventHandler
+   public void onStructureGrow(StructureGrowEvent event) {
       if (!this.enabled()) {
          return;
       }
 
       List<Location> locations = new ArrayList<>();
-      for (Block block : event.blockList()) {
+      for (BlockState state : event.getBlocks()) {
+         locations.add(state.getLocation());
+      }
+
+      Bukkit.getScheduler().runTask(this.plugin, () -> {
+         for (Location location : locations) {
+            this.refreshBlockState(location);
+         }
+      });
+   }
+
+   private void scheduleRefresh(List<Block> blocks) {
+      List<Location> locations = new ArrayList<>();
+      for (Block block : blocks) {
          locations.add(block.getLocation());
       }
 
@@ -614,26 +724,28 @@ public final class FreecamCaveManager implements Listener {
          return;
       }
 
-      Map<Long, Set<BlockPos>> worldCandidates = this.candidatesByWorld.get(world.getUID());
-      if (worldCandidates == null) {
-         return;
-      }
-
-      long key = chunkKey(location.getBlockX() >> 4, location.getBlockZ() >> 4);
-      Set<BlockPos> chunkSet = worldCandidates.get(key);
-      if (chunkSet == null) {
-         return;
-      }
-
       int x = location.getBlockX();
       int y = location.getBlockY();
       int z = location.getBlockZ();
       BlockPos pos = new BlockPos(world.getUID(), x, y, z);
       Block block = location.getBlock();
       boolean candidate = !block.getType().isSolid() && this.isUndergroundCandidate(world, x, y, z);
+      Map<Long, Set<BlockPos>> worldCandidates = this.candidatesByWorld.get(world.getUID());
+      long key = chunkKey(x >> 4, z >> 4);
+      Set<BlockPos> chunkSet = worldCandidates == null ? null : worldCandidates.get(key);
       if (candidate) {
+         if (worldCandidates == null) {
+            worldCandidates = new HashMap<>();
+            this.candidatesByWorld.put(world.getUID(), worldCandidates);
+         }
+
+         if (chunkSet == null) {
+            chunkSet = new HashSet<>();
+            worldCandidates.put(key, chunkSet);
+         }
+
          chunkSet.add(pos);
-      } else if (chunkSet.remove(pos)) {
+      } else if (chunkSet != null && chunkSet.remove(pos)) {
          for (Map.Entry<UUID, Set<BlockPos>> entry : this.hiddenByViewer.entrySet()) {
             if (entry.getValue().remove(pos)) {
                Player viewer = Bukkit.getPlayer(entry.getKey());

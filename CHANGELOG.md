@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.2.0
+
+### World updates
+- Anti-ESP and cave hiding now refresh tracked blocks after TNT/creeper explosions, falling blocks, pistons, buckets, liquid flow, block growth, structure growth and ice/snow fading.
+- Cave index now creates a chunk entry when a changed block becomes a new underground candidate.
+
+### Performance
+- Block snapshot reads are cached per tick and block position instead of reading seven blocks for every movement packet.
+- Flight skips expensive foot collision scans when the block below is a full occluding block.
+
+### Learning
+- The baseline priors no longer make the learning model trusted on their own. Real labeled sessions are required before predictions are used.
+
+### Tests
+- Updated learning engine tests for real-session trust semantics.
+
 ## 3.1.0
 
 ### Checks

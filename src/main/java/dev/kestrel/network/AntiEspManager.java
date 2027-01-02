@@ -23,7 +23,11 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
@@ -131,11 +135,16 @@ public final class AntiEspManager implements Listener {
 
    @EventHandler
    public void onBlockPlace(BlockPlaceEvent event) {
-      if (!this.plugin.getKestrelConfig().isAntiEspEnabled()) {
+      if (this.plugin.getKestrelConfig().isAntiEspEnabled()) {
+         this.addIndexed(event.getBlockPlaced());
+      }
+   }
+
+   private void addIndexed(Block block) {
+      if (block == null) {
          return;
       }
 
-      Block block = event.getBlockPlaced();
       BlockState state = block.getState();
       if (!this.isTrackedContainer(block, state)) {
          return;
@@ -156,6 +165,61 @@ public final class AntiEspManager implements Listener {
       for (Block block : event.blockList()) {
          this.removeIndexed(block);
       }
+   }
+
+   @EventHandler
+   public void onEntityExplode(EntityExplodeEvent event) {
+      for (Block block : event.blockList()) {
+         this.removeIndexed(block);
+      }
+   }
+
+   @EventHandler
+   public void onEntityChangeBlock(EntityChangeBlockEvent event) {
+      if (this.plugin.getKestrelConfig().isAntiEspEnabled()) {
+         this.scheduleContainerRefresh(event.getBlock().getLocation());
+      }
+   }
+
+   @EventHandler
+   public void onPistonExtend(BlockPistonExtendEvent event) {
+      if (!this.plugin.getKestrelConfig().isAntiEspEnabled()) {
+         return;
+      }
+
+      for (Block block : event.getBlocks()) {
+         this.scheduleContainerRefresh(block.getLocation());
+         this.scheduleContainerRefresh(block.getRelative(event.getDirection()).getLocation());
+      }
+   }
+
+   @EventHandler
+   public void onPistonRetract(BlockPistonRetractEvent event) {
+      if (!this.plugin.getKestrelConfig().isAntiEspEnabled()) {
+         return;
+      }
+
+      for (Block block : event.getBlocks()) {
+         this.scheduleContainerRefresh(block.getLocation());
+         this.scheduleContainerRefresh(block.getRelative(event.getDirection()).getLocation());
+      }
+   }
+
+   private void scheduleContainerRefresh(Location location) {
+      Location copy = location.clone();
+      Bukkit.getScheduler().runTask(this.plugin, () -> {
+         World world = copy.getWorld();
+         if (world == null) {
+            return;
+         }
+
+         Block block = world.getBlockAt(copy);
+         if (this.isTrackedContainer(block, block.getState())) {
+            this.addIndexed(block);
+         } else {
+            this.removeIndexed(block);
+         }
+      });
    }
 
    private void removeIndexed(Block block) {

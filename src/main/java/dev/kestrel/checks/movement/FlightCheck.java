@@ -65,7 +65,9 @@ public class FlightCheck extends BaseCheck {
             data.markVelocity();
          }
 
-         if (!CollisionPredictor.hasFootSupport(to) && !CollisionPredictor.hasEntityFootSupport(to, player)) {
+         Material below = data.getBelowBlock();
+         boolean obviousSupport = below != null && below.isOccluding();
+         if (!obviousSupport && !CollisionPredictor.hasFootSupport(to) && !CollisionPredictor.hasEntityFootSupport(to, player)) {
             int spoofStreak = data.getGroundSpoofStreak() + 1;
             data.setGroundSpoofStreak(spoofStreak);
             int requiredSpoof = this.plugin.getKestrelConfig().getInt("anticheat.checks.flight.ground-spoof-streak", 3);

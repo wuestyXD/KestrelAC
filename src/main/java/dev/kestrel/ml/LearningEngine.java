@@ -37,6 +37,8 @@ public class LearningEngine {
    private final double[] legitVariance;
    private int cheatCount;
    private int legitCount;
+   private int realCheatCount;
+   private int realLegitCount;
    private boolean trained;
 
    public LearningEngine(KestrelAC plugin, File file, int maxSamples) {
@@ -102,7 +104,7 @@ public class LearningEngine {
          minimum = this.plugin.getKestrelConfig().getLearningMinSamples();
       }
 
-      return this.cheatCount >= minimum && this.legitCount >= minimum;
+      return this.realCheatCount >= minimum && this.realLegitCount >= minimum;
    }
 
    public boolean isBaselineActive() {
@@ -202,6 +204,8 @@ public class LearningEngine {
       double[] legitSq = this.store.classSquareSum(false);
       double realCheat = (double)this.store.cheatCount();
       double realLegit = (double)this.store.legitCount();
+      this.realCheatCount = this.store.cheatCount();
+      this.realLegitCount = this.store.legitCount();
       boolean baseline = this.baselineActive();
       double cheatTotal = realCheat + (baseline ? (double)BASELINE_WEIGHT : 0.0);
       double legitTotal = realLegit + (baseline ? (double)BASELINE_WEIGHT : 0.0);

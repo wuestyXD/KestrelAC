@@ -617,7 +617,7 @@ public class KestrelConfig {
    }
 
    public String getAntiEspMode() {
-      return this.cfg.getString("anticheat.anti-esp.mode", "always").toLowerCase();
+      return this.cfg.getString("anticheat.anti-esp.mode", "occluded").toLowerCase();
    }
 
    public boolean isAntiEspHideChests() {

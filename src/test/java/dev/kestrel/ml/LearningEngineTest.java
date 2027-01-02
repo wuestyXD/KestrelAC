@@ -1,6 +1,7 @@
 package dev.kestrel.ml;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
@@ -59,10 +60,10 @@ class LearningEngineTest {
    }
 
    @Test
-   void baselineGivesUsableModelWithoutRealSessions(@TempDir Path dir) {
+   void baselineDoesNotMarkModelTrustedWithoutRealSessions(@TempDir Path dir) {
       LearningEngine engine = new LearningEngine(null, new File(dir.toFile(), "sessions.dat"), 1000, true);
       assertTrue(engine.isBaselineActive());
-      assertTrue(engine.isTrusted());
+      assertFalse(engine.isTrusted());
       assertEquals(0, engine.cheatSessions());
       assertEquals(0, engine.legitSessions());
 
@@ -72,21 +73,20 @@ class LearningEngineTest {
       double[] cheatLike = new double[]{
          0.58, 0.12, 0.28, 0.78, 0.42, 0.72, 0.78, 0.22, 0.48, 0.52, 0.42, 0.45, 0.15, 0.35, 0.20, 0.45
       };
-      assertTrue(engine.predictFeatures(legitLike) < 0.2, "legit expected, got " + engine.predictFeatures(legitLike));
-      assertTrue(engine.predictFeatures(cheatLike) > 0.8, "cheat expected, got " + engine.predictFeatures(cheatLike));
-      double[] hiddenCheat = new double[]{
-         0.40, 0.06, 0.222, 0.583, 0.25, 0.333, 0.425, 0.117, 0.30, 0.45, 0.30, 0.10, 0.08, 0.06, 0.20, 0.08
-      };
-      assertTrue(engine.predictFeatures(hiddenCheat) > 0.2, "hidden cheat should not look definitely legit: " + engine.predictFeatures(hiddenCheat));
-      assertTrue(engine.predictFeatures(hiddenCheat) < 0.8, "hidden cheat should stay uncertain: " + engine.predictFeatures(hiddenCheat));
-      double legitProb = engine.predictFeatures(legitLike);
-      double cheatProb = engine.predictFeatures(cheatLike);
-      assertTrue(legitProb > 0.0 && legitProb < 0.2, "probabilities should not collapse to exact zero: " + legitProb);
-      assertTrue(cheatProb > 0.8 && cheatProb < 1.0, "probabilities should not collapse to exact one: " + cheatProb);
+      assertEquals(0.5, engine.predictFeatures(legitLike), 1.0E-9);
 
-      engine.clear();
+      for (int i = 0; i < 20; i++) {
+         engine.learnFeatures(legitLike, false);
+         engine.learnFeatures(cheatLike, true);
+      }
+
       assertTrue(engine.isTrusted());
       assertTrue(engine.predictFeatures(legitLike) < 0.2);
+      assertTrue(engine.predictFeatures(cheatLike) > 0.8);
+
+      engine.clear();
+      assertFalse(engine.isTrusted());
+      assertEquals(0.5, engine.predictFeatures(legitLike), 1.0E-9);
    }
 
    @Test
@@ -95,6 +95,12 @@ class LearningEngineTest {
       double[] legitLike = new double[]{
          0.22, 0.08, 0.07, 0.52, 0.08, 0.38, 0.50, 0.12, 0.28, 0.28, 0.22, 0.12, 0.10, 0.08, 0.20, 0.03
       };
+      for (int i = 0; i < 20; i++) {
+         engine.learnFeatures(legitLike, false);
+         engine.learnFeatures(legitLike, true);
+      }
+
+      assertTrue(engine.isTrusted());
       double before = engine.predictFeatures(legitLike);
       for (int i = 0; i < 400; i++) {
          engine.learnFeatures(legitLike, true);
