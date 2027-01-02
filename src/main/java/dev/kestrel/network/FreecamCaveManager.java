@@ -524,15 +524,17 @@ public final class FreecamCaveManager implements Listener {
          return;
       }
 
-      List<CaveOcclusionDelta.Point> changedPoints = new ArrayList<>(changed.size());
+      List<CaveOcclusionDelta.BlockPoint> changedBlocks = new ArrayList<>(changed.size());
+      Set<Long> candidateChunks = new HashSet<>();
       UUID worldId = world.getUID();
       for (BlockPos pos : changed) {
          if (pos.worldId.equals(worldId)) {
-            changedPoints.add(new CaveOcclusionDelta.Point(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5));
+            changedBlocks.add(new CaveOcclusionDelta.BlockPoint(pos.x, pos.y, pos.z));
+            candidateChunks.addAll(CaveOcclusionDelta.chunkKeysAround(pos.x, pos.z, 2));
          }
       }
 
-      if (changedPoints.isEmpty()) {
+      if (changedBlocks.isEmpty()) {
          return;
       }
 
@@ -541,24 +543,22 @@ public final class FreecamCaveManager implements Listener {
       int radius = Math.max(1, Math.min(maxDistance / 16, Math.max(1, Bukkit.getViewDistance())));
       int centerX = viewer.getLocation().getBlockX() >> 4;
       int centerZ = viewer.getLocation().getBlockZ() >> 4;
-      for (int ring = 0; ring <= radius; ring++) {
-         for (int dx = -ring; dx <= ring; dx++) {
-            for (int dz = -ring; dz <= ring; dz++) {
-               if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) {
-                  continue;
-               }
+      for (long key : candidateChunks) {
+         int chunkX = (int)(key >> 32);
+         int chunkZ = (int)key;
+         if (Math.abs(chunkX - centerX) > radius || Math.abs(chunkZ - centerZ) > radius) {
+            continue;
+         }
 
-               Set<BlockPos> chunkSet = worldCandidates.get(chunkKey(centerX + dx, centerZ + dz));
-               if (chunkSet == null || chunkSet.isEmpty()) {
-                  continue;
-               }
+         Set<BlockPos> chunkSet = worldCandidates.get(key);
+         if (chunkSet == null || chunkSet.isEmpty()) {
+            continue;
+         }
 
-               for (BlockPos pos : chunkSet) {
-                  CaveOcclusionDelta.Point candidate = new CaveOcclusionDelta.Point(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5);
-                  if (CaveOcclusionDelta.touches(changedPoints, eyePoint, candidate)) {
-                     queue.enqueue(pos, true);
-                  }
-               }
+         for (BlockPos pos : chunkSet) {
+            CaveOcclusionDelta.Point candidate = new CaveOcclusionDelta.Point(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5);
+            if (CaveOcclusionDelta.touches(changedBlocks, eyePoint, candidate)) {
+               queue.enqueue(pos, true);
             }
          }
       }
@@ -891,7 +891,7 @@ public final class FreecamCaveManager implements Listener {
          return;
       }
 
-      boolean fullRefresh = changed.size() > 32;
+      boolean fullRefresh = changed.size() > 64;
       double maxDistance = this.plugin.getKestrelConfig().getAntiEspCaveMaxDistance();
       double maxSq = maxDistance * maxDistance;
       for (Player viewer : world.getPlayers()) {
@@ -1086,6 +1086,33 @@ public final class FreecamCaveManager implements Listener {
       this.occlusionRefreshes.remove(uuid);
       this.pendingOcclusionChanges.remove(uuid);
       this.pendingFullRefills.remove(uuid);
+   }
+
+   public int hiddenBlockCount() {
+      int total = 0;
+      for (Set<BlockPos> hidden : this.hiddenByViewer.values()) {
+         total += hidden.size();
+      }
+
+      return total;
+   }
+
+   public int queuedBlockCount() {
+      int total = 0;
+      for (CaveBlockQueue<BlockPos> queue : this.viewerQueues.values()) {
+         total += queue.size();
+      }
+
+      return total;
+   }
+
+   public int pendingOcclusionChangeCount() {
+      int total = 0;
+      for (Set<BlockPos> changes : this.pendingOcclusionChanges.values()) {
+         total += changes.size();
+      }
+
+      return total;
    }
 
    private static long chunkKey(int x, int z) {

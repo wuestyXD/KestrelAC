@@ -34,7 +34,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
-public final class KestrelAC extends JavaPlugin {
+public class KestrelAC extends JavaPlugin {
    private static KestrelAC instance;
    private KestrelConfig kestrelConfig;
    private PlayerDataManager playerDataManager;
@@ -284,6 +284,10 @@ public final class KestrelAC extends JavaPlugin {
 
    public AntiEspManager getAntiEspManager() {
       return this.antiEspManager;
+   }
+
+   public FreecamCaveManager getFreecamCaveManager() {
+      return this.freecamCaveManager;
    }
 
    public PacketManager getPacketManager() {

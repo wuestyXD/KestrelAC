@@ -21,6 +21,7 @@ dependencies {
     testImplementation("io.papermc.paper:paper-api:1.20.1-R0.1-SNAPSHOT") { isTransitive = false }
     testImplementation("org.yaml:snakeyaml:2.0")
     testImplementation("com.google.guava:guava:31.1-jre") { isTransitive = false }
+    testImplementation("com.github.seeseemelk:MockBukkit-v1.20:3.40.0")
 }
 
 tasks.withType<JavaCompile> {

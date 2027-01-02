@@ -19,22 +19,24 @@
 - Cave and container visibility updates triggered by TNT/creeper explosions, falling blocks, pistons, buckets, liquids, growth, structure growth and ice/snow changes.
 
 ### Anti-ESP and freecam caves
-- Anti-ESP caches per-viewer state and only invalidates a viewer when a changed block lies between the viewer's eye and a tracked container. Inventory container changes and chunk loads use targeted invalidation; forced refresh is throttled to once per second per viewer.
+- Anti-ESP caches per-viewer state and queues block changes for the next update tick, coalescing building bursts into one geometry pass. A viewer is invalidated only when a changed block intersects a sight segment from the eye to the container center or any box corner sample used by `OcclusionUtil`. Inventory container changes and chunk loads use targeted invalidation; forced refresh is throttled to once per second per viewer.
 - Cave visibility queues track membership alongside ordering, clean both on chunk unload, prune and chunk rescans, and never clear unrelated viewers' progress.
 - Newly scanned cave candidates are enqueued immediately for nearby viewers instead of waiting for the current queue to drain.
-- Occlusion changes request a throttled full visibility refresh for nearby viewers, so placing and breaking walls both update hidden blocks. Fluid flow, spread, growth and buckets only update the cave index.
+- Occlusion changes select cave candidates only in chunks up to two chunks around the changed blocks and recheck them with an exact segment/AABB test, so placing and breaking walls both update hidden blocks without scanning the whole cave index. Pending changes are coalesced and sorted by one-second throttling. Fluid flow, spread, growth and buckets only update the cave index.
 - Cave scan and check budgets respect the server view distance. Default `cave-checks-per-tick` is 80; config version 10 lowers the old default 200 while keeping custom values.
 
 ### Learning
 - Both the Gaussian session model and the neural model require real labeled sessions from both classes before reporting predictions; synthetic baselines or pretraining no longer make a model trusted.
 - The Gaussian baseline prior fades linearly with real sessions and reaches zero at `engine.min-samples` (default 20), so predictions are not permanently dominated by hardcoded priors. `algorithms.yml` version 6 updates the old default 100 to 20.
 - Neural sample counters are atomic and persisted separately in format 4. Training features are captured on the main thread before async training.
+- The Gaussian model uses equal class priors, so an uneven number of auto-trained legit sessions does not bias scores toward the majority class.
 - Auto-training keeps a 100-session initial legit buffer and limits further legit sessions relative to confirmed cheat sessions; the limit also applies in `CHECKS` mode through the neural engine counters.
 
 ### Config and tests
 - Config is split into `config.yml`, `checks.yml`, `algorithms.yml` and `punishments.yml`; missing keys are restored with comments, broken YAML is backed up, and legacy `anticheat.checks` values migrate into `checks.yml`.
 - Versioned migrations cover config versions up to 10, checks version 2 and algorithms version 6; legacy version readers preserve old values before defaults are merged.
-- Tests cover Phase hitbox collision shapes, cave queue cleanup and refresh throttling, sightline invalidation geometry, baseline decay, learning balance, config migrations/validation, collision math, prediction trackers, packet validation and scripts.
+- Tests cover Phase hitbox collision shapes, cave queue cleanup and refresh throttling, exact sightline geometry, baseline decay, class-prior balance, learning balance, config migrations/validation, collision math, prediction trackers, packet validation and scripts.
+- MockBukkit integration tests load the real plugin, dispatch block place events through the plugin manager, run scheduler ticks for Anti-ESP and cave scanning, and verify real listener/queue/visibility behavior. CI runs the build and tests on `main`, pull requests and `dev/**` branches.
 
 ## 3.1.0
 

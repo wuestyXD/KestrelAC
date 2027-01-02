@@ -8,32 +8,41 @@ import org.junit.jupiter.api.Test;
 
 class AntiEspInvalidationTest {
    private static final AntiEspInvalidation.Point EYE = new AntiEspInvalidation.Point(0.5, 1.62, 0.5);
-   private static final AntiEspInvalidation.Point CHEST = new AntiEspInvalidation.Point(10.5, 0.5, 0.5);
+   private static final AntiEspInvalidation.Box CHEST = AntiEspInvalidation.Box.ofBlock(10, 0, 0);
 
    @Test
    void placingOrBreakingABlockOnTheSightLineInvalidatesTheViewer() {
       assertTrue(AntiEspInvalidation.affectsAnyContainer(
-         EYE, List.of(CHEST), List.of(new AntiEspInvalidation.Point(5.5, 0.5, 0.5))
+         EYE, List.of(CHEST), List.of(new AntiEspInvalidation.BlockPoint(5, 0, 0))
       ));
       assertTrue(AntiEspInvalidation.affectsAnyContainer(
-         EYE, List.of(CHEST), List.of(new AntiEspInvalidation.Point(5.5, 1.5, 0.5))
+         EYE, List.of(CHEST), List.of(new AntiEspInvalidation.BlockPoint(5, 1, 0))
+      ));
+   }
+
+   @Test
+   void cornerOnlyOcclusionOfALargeContainerStillTriggersARefresh() {
+      AntiEspInvalidation.Point eye = new AntiEspInvalidation.Point(0.0, 1.2, 0.5);
+      AntiEspInvalidation.Box doubleChest = new AntiEspInvalidation.Box(10, 0, 0, 12, 2, 1);
+      assertTrue(AntiEspInvalidation.affectsAnyContainer(
+         eye, List.of(doubleChest), List.of(new AntiEspInvalidation.BlockPoint(5, 0, 0))
       ));
    }
 
    @Test
    void unrelatedBuildingNearbyDoesNotTriggerAContainerRescan() {
       assertFalse(AntiEspInvalidation.affectsAnyContainer(
-         EYE, List.of(CHEST), List.of(new AntiEspInvalidation.Point(5.5, 6.5, 6.5))
+         EYE, List.of(CHEST), List.of(new AntiEspInvalidation.BlockPoint(5, 6, 5))
       ));
       assertFalse(AntiEspInvalidation.affectsAnyContainer(
-         EYE, List.of(CHEST), List.of(new AntiEspInvalidation.Point(12.5, 0.5, 0.5))
+         EYE, List.of(CHEST), List.of(new AntiEspInvalidation.BlockPoint(12, 0, 0))
       ));
    }
 
    @Test
    void emptyContainerSetNeedsNoInvalidation() {
       assertFalse(AntiEspInvalidation.affectsAnyContainer(
-         EYE, List.of(), List.of(new AntiEspInvalidation.Point(5.5, 0.5, 0.5))
+         EYE, List.of(), List.of(new AntiEspInvalidation.BlockPoint(5, 0, 0))
       ));
    }
 }

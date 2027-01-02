@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, "dev/**" ]
   pull_request:
 
 jobs:
@@ -17,5 +17,5 @@ jobs:
           java-version: '21'
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
-      - name: Build
+      - name: Build and test
         run: ./gradlew build

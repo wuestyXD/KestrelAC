@@ -3,6 +3,7 @@ package dev.kestrel.network;
 import dev.kestrel.KestrelAC;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +44,7 @@ public final class AntiEspManager implements Listener {
    private final Map<UUID, ViewerState> viewerStates = new ConcurrentHashMap<>();
    private final Map<UUID, Long> lastForcedRefresh = new ConcurrentHashMap<>();
    private final Set<UUID> pendingInvalidation = ConcurrentHashMap.newKeySet();
+   private final Map<UUID, Set<BlockLocation>> pendingBlockChanges = new HashMap<>();
    private volatile Material replacement;
    private volatile BlockData replacementData;
    private volatile boolean hideChests;
@@ -76,6 +78,7 @@ public final class AntiEspManager implements Listener {
       this.lastResend.clear();
       this.lastViewerChunk.clear();
       this.viewerStates.clear();
+      this.pendingBlockChanges.clear();
    }
 
    private void indexLoadedChunks() {
@@ -146,7 +149,7 @@ public final class AntiEspManager implements Listener {
          Block placed = event.getBlockPlaced();
          this.addIndexed(placed);
          if (this.canAffectOcclusion(placed.getType())) {
-            this.invalidateForBlockChanges(placed.getWorld(), List.of(placed.getLocation()));
+            this.queueBlockChange(placed.getLocation());
          }
       }
    }
@@ -174,7 +177,7 @@ public final class AntiEspManager implements Listener {
          this.invalidateNear(block.getLocation());
       }
 
-      this.invalidateForBlockChanges(block.getWorld(), List.of(block.getLocation()));
+      this.queueBlockChange(block.getLocation());
    }
 
    @EventHandler
@@ -192,24 +195,14 @@ public final class AntiEspManager implements Listener {
          return;
       }
 
-      World world = null;
-      List<Location> occlusionChanges = new ArrayList<>();
       for (Block block : blocks) {
-         if (world == null) {
-            world = block.getWorld();
-         }
-
          if (this.removeIndexed(block)) {
             this.invalidateNear(block.getLocation());
          }
 
          if (this.canAffectOcclusion(block.getType())) {
-            occlusionChanges.add(block.getLocation());
+            this.queueBlockChange(block.getLocation());
          }
-      }
-
-      if (world != null && !occlusionChanges.isEmpty()) {
-         this.invalidateForBlockChanges(world, occlusionChanges);
       }
    }
 
@@ -226,16 +219,13 @@ public final class AntiEspManager implements Listener {
          return;
       }
 
-      List<Location> changes = new ArrayList<>();
-      changes.add(event.getBlock().getLocation());
+      this.queueBlockChange(event.getBlock().getLocation());
       for (Block block : event.getBlocks()) {
-         changes.add(block.getLocation());
-         changes.add(block.getRelative(event.getDirection()).getLocation());
+         this.queueBlockChange(block.getLocation());
+         this.queueBlockChange(block.getRelative(event.getDirection()).getLocation());
          this.scheduleContainerRefresh(block.getLocation());
          this.scheduleContainerRefresh(block.getRelative(event.getDirection()).getLocation());
       }
-
-      this.invalidateForBlockChanges(event.getBlock().getWorld(), changes);
    }
 
    @EventHandler
@@ -244,62 +234,102 @@ public final class AntiEspManager implements Listener {
          return;
       }
 
-      List<Location> changes = new ArrayList<>();
-      changes.add(event.getBlock().getLocation());
+      this.queueBlockChange(event.getBlock().getLocation());
       for (Block block : event.getBlocks()) {
-         changes.add(block.getLocation());
-         changes.add(block.getRelative(event.getDirection()).getLocation());
+         this.queueBlockChange(block.getLocation());
+         this.queueBlockChange(block.getRelative(event.getDirection()).getLocation());
          this.scheduleContainerRefresh(block.getLocation());
          this.scheduleContainerRefresh(block.getRelative(event.getDirection()).getLocation());
       }
-
-      this.invalidateForBlockChanges(event.getBlock().getWorld(), changes);
    }
 
    private boolean canAffectOcclusion(Material material) {
       return material != null && !material.isAir();
    }
 
-   private void invalidateForBlockChanges(World world, List<Location> changedLocations) {
-      if (world == null || changedLocations.isEmpty()) {
+   private void queueBlockChange(Location location) {
+      if (location == null || location.getWorld() == null) {
          return;
       }
 
-      Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.get(world.getUID());
-      if (worldIndex == null || worldIndex.isEmpty()) {
+      BlockLocation key = BlockLocation.from(location);
+      this.pendingBlockChanges.computeIfAbsent(key.worldId(), id -> new HashSet<>()).add(key);
+   }
+
+   private void processPendingBlockChanges() {
+      if (this.pendingBlockChanges.isEmpty()) {
          return;
       }
 
-      List<AntiEspInvalidation.Point> changed = new ArrayList<>(changedLocations.size());
-      for (Location location : changedLocations) {
-         if (location.getWorld() != null && location.getWorld().getUID().equals(world.getUID())) {
-            changed.add(new AntiEspInvalidation.Point(
-               location.getBlockX() + 0.5, location.getBlockY() + 0.5, location.getBlockZ() + 0.5
-            ));
+      Map<UUID, Set<BlockLocation>> batch = new HashMap<>(this.pendingBlockChanges);
+      this.pendingBlockChanges.clear();
+      for (Map.Entry<UUID, Set<BlockLocation>> entry : batch.entrySet()) {
+         if (entry.getValue().isEmpty()) {
+            continue;
+         }
+
+         World world = Bukkit.getWorld(entry.getKey());
+         if (world != null) {
+            this.processWorldBlockChanges(world, entry.getValue());
          }
       }
+   }
 
-      if (changed.isEmpty()) {
+   private void processWorldBlockChanges(World world, Set<BlockLocation> changedBlocks) {
+      Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.get(world.getUID());
+      if (worldIndex == null || worldIndex.isEmpty()) {
          return;
       }
 
       boolean hideEverywhere = this.plugin.getKestrelConfig().isAntiEspHideAll();
       double maxDistance = this.plugin.getKestrelConfig().getAntiEspMaxDistance();
       double maxDistanceSq = maxDistance * maxDistance;
+      double range = hideEverywhere || maxDistance <= 0.0 ? Double.MAX_VALUE : maxDistance + 2.0;
+      double rangeSq = range == Double.MAX_VALUE ? Double.MAX_VALUE : range * range;
       int chunkRadius = hideEverywhere || maxDistance <= 0.0
          ? Math.max(1, Bukkit.getViewDistance())
          : Math.max(1, (int)Math.ceil(maxDistance / 16.0));
+      boolean large = changedBlocks.size() > 64;
       for (Player viewer : world.getPlayers()) {
-         if (this.pendingInvalidation.contains(viewer.getUniqueId())) {
+         UUID viewerId = viewer.getUniqueId();
+         if (this.pendingInvalidation.contains(viewerId)) {
             continue;
          }
 
          Location viewerLocation = viewer.getLocation();
+         List<AntiEspInvalidation.BlockPoint> relevant = null;
+         if (large) {
+            boolean near = false;
+            for (BlockLocation key : changedBlocks) {
+               if (this.withinRange(viewerLocation, key, rangeSq)) {
+                  near = true;
+                  break;
+               }
+            }
+
+            if (near) {
+               this.pendingInvalidation.add(viewerId);
+            }
+
+            continue;
+         }
+
+         relevant = new ArrayList<>();
+         for (BlockLocation key : changedBlocks) {
+            if (this.withinRange(viewerLocation, key, rangeSq)) {
+               relevant.add(new AntiEspInvalidation.BlockPoint(key.x(), key.y(), key.z()));
+            }
+         }
+
+         if (relevant.isEmpty()) {
+            continue;
+         }
+
          Location eye = viewer.getEyeLocation();
          AntiEspInvalidation.Point eyePoint = new AntiEspInvalidation.Point(eye.getX(), eye.getY(), eye.getZ());
          int chunkX = viewerLocation.getBlockX() >> 4;
          int chunkZ = viewerLocation.getBlockZ() >> 4;
-         List<AntiEspInvalidation.Point> containers = new ArrayList<>();
+         List<AntiEspInvalidation.Box> containers = new ArrayList<>();
          for (int dx = -chunkRadius; dx <= chunkRadius; dx++) {
             for (int dz = -chunkRadius; dz <= chunkRadius; dz++) {
                Set<BlockLocation> chunkContainers = worldIndex.get(chunkKey(chunkX + dx, chunkZ + dz));
@@ -317,15 +347,26 @@ public final class AntiEspManager implements Listener {
                      }
                   }
 
-                  containers.add(new AntiEspInvalidation.Point(key.x() + 0.5, key.y() + 0.5, key.z() + 0.5));
+                  containers.add(AntiEspInvalidation.Box.ofBlock(key.x(), key.y(), key.z()));
                }
             }
          }
 
-         if (!containers.isEmpty() && AntiEspInvalidation.affectsAnyContainer(eyePoint, containers, changed)) {
-            this.pendingInvalidation.add(viewer.getUniqueId());
+         if (!containers.isEmpty() && AntiEspInvalidation.affectsAnyContainer(eyePoint, containers, relevant)) {
+            this.pendingInvalidation.add(viewerId);
          }
       }
+   }
+
+   private boolean withinRange(Location viewerLocation, BlockLocation block, double rangeSq) {
+      if (rangeSq == Double.MAX_VALUE) {
+         return true;
+      }
+
+      double dx = block.x() + 0.5 - viewerLocation.getX();
+      double dy = block.y() + 0.5 - viewerLocation.getY();
+      double dz = block.z() + 0.5 - viewerLocation.getZ();
+      return dx * dx + dy * dy + dz * dz <= rangeSq;
    }
 
    private void invalidateNearChunk(Chunk chunk) {
@@ -378,7 +419,7 @@ public final class AntiEspManager implements Listener {
             this.invalidateNear(copy);
          }
 
-         this.invalidateForBlockChanges(world, List.of(copy));
+         this.queueBlockChange(copy);
       });
    }
 
@@ -420,10 +461,12 @@ public final class AntiEspManager implements Listener {
          this.viewerStates.clear();
          this.pendingInvalidation.clear();
          this.lastForcedRefresh.clear();
+         this.pendingBlockChanges.clear();
          this.indexLoadedChunks();
       }
 
       if (!this.plugin.getKestrelConfig().isAntiEspEnabled()) {
+         this.pendingBlockChanges.clear();
          if (!this.hidden.isEmpty()) {
             this.restoreAll();
          }
@@ -431,6 +474,7 @@ public final class AntiEspManager implements Listener {
          return;
       }
 
+      this.processPendingBlockChanges();
       for (Player viewer : Bukkit.getOnlinePlayers()) {
          if (!viewer.isOnline()) {
             continue;
@@ -610,6 +654,19 @@ public final class AntiEspManager implements Listener {
       }
    }
 
+   public int pendingInvalidationCount() {
+      return this.pendingInvalidation.size();
+   }
+
+   public int pendingBlockChangeCount() {
+      int total = 0;
+      for (Set<BlockLocation> changes : this.pendingBlockChanges.values()) {
+         total += changes.size();
+      }
+
+      return total;
+   }
+
    public int hiddenBlockCount() {
       int total = 0;
       for (Set<BlockLocation> keys : this.hidden.values()) {
@@ -639,6 +696,7 @@ public final class AntiEspManager implements Listener {
       this.viewerStates.clear();
       this.pendingInvalidation.clear();
       this.lastForcedRefresh.clear();
+      this.pendingBlockChanges.clear();
       this.indexLoadedChunks();
       this.restoreAll();
    }

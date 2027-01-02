@@ -152,8 +152,10 @@ public class LearningEngine {
          return 0.5;
       }
 
-      double cheatLog = Math.log((double)this.cheatCount / (double)(this.cheatCount + this.legitCount));
-      double legitLog = Math.log((double)this.legitCount / (double)(this.cheatCount + this.legitCount));
+      // Equal class priors: session counts are unbalanced by design (one clean session per quit),
+      // so raw class frequencies would bias predictions toward the majority class.
+      double cheatLog = 0.0;
+      double legitLog = 0.0;
       for (int i = 0; i < SessionFeatures.FEATURE_COUNT; i++) {
          cheatLog += gaussianLogLikelihood(features[i], this.cheatMean[i], this.cheatVariance[i]);
          legitLog += gaussianLogLikelihood(features[i], this.legitMean[i], this.legitVariance[i]);
