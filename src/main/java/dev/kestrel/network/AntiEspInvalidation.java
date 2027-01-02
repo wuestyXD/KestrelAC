@@ -9,13 +9,54 @@ import java.util.List;
  */
 final class AntiEspInvalidation {
    static final double CORNER_INSET = 0.002;
+   private static final double BLOCK_SPHERE_RADIUS = Math.sqrt(3.0) * 0.5 + 0.01;
 
    private AntiEspInvalidation() {
    }
 
    static boolean affectsAnyContainer(Point eye, List<Box> containers, List<BlockPoint> changedBlocks) {
       for (Box container : containers) {
+         if (!couldAffectBox(eye, container, changedBlocks)) {
+            continue;
+         }
+
          if (affectsContainer(eye, container, changedBlocks)) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   private static boolean couldAffectBox(Point eye, Box box, List<BlockPoint> changedBlocks) {
+      double dxBox = box.maxX() - box.minX();
+      double dyBox = box.maxY() - box.minY();
+      double dzBox = box.maxZ() - box.minZ();
+      double boxRadius = 0.5 * Math.sqrt(dxBox * dxBox + dyBox * dyBox + dzBox * dzBox);
+      double centerX = (box.minX() + box.maxX()) * 0.5;
+      double centerY = (box.minY() + box.maxY()) * 0.5;
+      double centerZ = (box.minZ() + box.maxZ()) * 0.5;
+      double vx = centerX - eye.x();
+      double vy = centerY - eye.y();
+      double vz = centerZ - eye.z();
+      double distanceSq = vx * vx + vy * vy + vz * vz;
+      if (distanceSq <= boxRadius * boxRadius) {
+         return true;
+      }
+
+      double distance = Math.sqrt(distanceSq);
+      double sinTheta = Math.min(1.0, boxRadius / distance);
+      double cosTheta = Math.sqrt(Math.max(0.0, 1.0 - sinTheta * sinTheta));
+      double axisX = vx / distance;
+      double axisY = vy / distance;
+      double axisZ = vz / distance;
+      for (BlockPoint block : changedBlocks) {
+         if (VisibilityChange.sphereIntersectsCone(
+            eye.x(), eye.y(), eye.z(),
+            axisX, axisY, axisZ, cosTheta, sinTheta,
+            block.x() + 0.5, block.y() + 0.5, block.z() + 0.5,
+            BLOCK_SPHERE_RADIUS
+         )) {
             return true;
          }
       }

@@ -6,7 +6,10 @@ import be.seeseemelk.mockbukkit.WorldMock;
 import be.seeseemelk.mockbukkit.block.BlockMock;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.bukkit.ChunkSnapshot;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
@@ -22,20 +25,37 @@ import org.bukkit.util.Vector;
  */
 final class TestWorld extends WorldMock {
    private final Map<Long, TestChunk> chunks = new HashMap<>();
+   private final Set<Long> loadedChunks = new HashSet<>();
+   private final AtomicInteger rayTraces = new AtomicInteger();
 
    TestWorld() {
       super(Material.STONE, 0, 128, 64);
       this.setName("kestrel_test");
+      this.loadedChunks.add(chunkKey(0, 0));
+   }
+
+   void markChunkLoaded(int x, int z) {
+      long key = chunkKey(x, z);
+      this.loadedChunks.add(key);
+      this.getChunkAt(x, z);
    }
 
    @Override
    public ChunkMock getChunkAt(int x, int z) {
-      return this.chunks.computeIfAbsent(((long)x << 32) ^ (z & 0xffffffffL), key -> new TestChunk(this, x, z));
+      return this.chunks.computeIfAbsent(chunkKey(x, z), key -> new TestChunk(this, x, z));
    }
 
    @Override
    public boolean isChunkLoaded(int x, int z) {
-      return x == 0 && z == 0;
+      return this.loadedChunks.contains(chunkKey(x, z));
+   }
+
+   int rayTraceCount() {
+      return this.rayTraces.get();
+   }
+
+   private static long chunkKey(int x, int z) {
+      return ((long)x << 32) ^ (z & 0xffffffffL);
    }
 
    @Override
@@ -47,20 +67,56 @@ final class TestWorld extends WorldMock {
          return null;
       }
 
-      Vector step = direction.clone().multiply(1.0 / length);
+      this.rayTraces.incrementAndGet();
+      double dirX = direction.getX() / length;
+      double dirY = direction.getY() / length;
+      double dirZ = direction.getZ() / length;
       double limit = Math.min(maxDistance, length);
-      for (double distance = 0.0; distance <= limit + 1.0E-6; distance += 0.05) {
-         double x = start.getX() + step.getX() * distance;
-         double y = start.getY() + step.getY() * distance;
-         double z = start.getZ() + step.getZ() * distance;
-         Block block = this.getBlockAt((int)Math.floor(x), (int)Math.floor(y), (int)Math.floor(z));
+      int blockX = (int)Math.floor(start.getX());
+      int blockY = (int)Math.floor(start.getY());
+      int blockZ = (int)Math.floor(start.getZ());
+      int stepX = dirX > 0.0 ? 1 : (dirX < 0.0 ? -1 : 0);
+      int stepY = dirY > 0.0 ? 1 : (dirY < 0.0 ? -1 : 0);
+      int stepZ = dirZ > 0.0 ? 1 : (dirZ < 0.0 ? -1 : 0);
+      double tDeltaX = stepX == 0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / dirX);
+      double tDeltaY = stepY == 0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / dirY);
+      double tDeltaZ = stepZ == 0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / dirZ);
+      double tMaxX = stepX == 0 ? Double.POSITIVE_INFINITY : this.firstBoundary(start.getX(), dirX, blockX, stepX);
+      double tMaxY = stepY == 0 ? Double.POSITIVE_INFINITY : this.firstBoundary(start.getY(), dirY, blockY, stepY);
+      double tMaxZ = stepZ == 0 ? Double.POSITIVE_INFINITY : this.firstBoundary(start.getZ(), dirZ, blockZ, stepZ);
+      double distance = 0.0;
+      for (int guard = 0; guard < 4096 && distance <= limit; guard++) {
+         Block block = this.getBlockAt(blockX, blockY, blockZ);
          Material type = block.getType();
          if (!type.isAir() && (type.isSolid() || type.isOccluding())) {
-            return new RayTraceResult(new Vector(x, y, z), block, BlockFace.UP);
+            Vector hit = new Vector(
+               start.getX() + dirX * Math.max(0.0, distance),
+               start.getY() + dirY * Math.max(0.0, distance),
+               start.getZ() + dirZ * Math.max(0.0, distance)
+            );
+            return new RayTraceResult(hit, block, BlockFace.UP);
+         }
+
+         if (tMaxX <= tMaxY && tMaxX <= tMaxZ) {
+            distance = tMaxX;
+            tMaxX += tDeltaX;
+            blockX += stepX;
+         } else if (tMaxY <= tMaxZ) {
+            distance = tMaxY;
+            tMaxY += tDeltaY;
+            blockY += stepY;
+         } else {
+            distance = tMaxZ;
+            tMaxZ += tDeltaZ;
+            blockZ += stepZ;
          }
       }
 
       return null;
+   }
+
+   private double firstBoundary(double origin, double dir, int block, int step) {
+      return (step > 0 ? block + 1.0 - origin : block - origin) / dir;
    }
 
    private static final class TestChunk extends ChunkMock {

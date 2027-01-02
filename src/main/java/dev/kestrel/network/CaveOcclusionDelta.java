@@ -1,14 +1,15 @@
 package dev.kestrel.network;
 
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Selects cave candidates whose sight line to the block center is intersected by a changed block.
- * The same test handles blocks placed in front of a cave and blocks removed from an opening.
+ * Chunk-level culling uses a conservative cone from the eye through the changed block sphere, so
+ * far-away caves behind a nearby wall are still considered without scanning every candidate.
  */
 final class CaveOcclusionDelta {
+   private static final double BLOCK_RADIUS = Math.sqrt(3.0) * 0.5 + 0.01;
+
    private CaveOcclusionDelta() {
    }
 
@@ -26,19 +27,43 @@ final class CaveOcclusionDelta {
       return false;
    }
 
-   static Set<Long> chunkKeysAround(int blockX, int blockZ, int radius) {
-      int centerX = blockX >> 4;
-      int centerZ = blockZ >> 4;
-      Set<Long> keys = new HashSet<>();
-      for (int dx = -radius; dx <= radius; dx++) {
-         for (int dz = -radius; dz <= radius; dz++) {
-            int chunkX = centerX + dx;
-            int chunkZ = centerZ + dz;
-            keys.add(((long)chunkX << 32) ^ (chunkZ & 0xffffffffL));
+   static boolean createsFullShadow(Point eye, BlockPoint block) {
+      double dx = block.x() + 0.5 - eye.x();
+      double dy = block.y() + 0.5 - eye.y();
+      double dz = block.z() + 0.5 - eye.z();
+      return dx * dx + dy * dy + dz * dz <= BLOCK_RADIUS * BLOCK_RADIUS;
+   }
+
+   static ShadowCone shadowCone(Point eye, BlockPoint block) {
+      double dx = block.x() + 0.5 - eye.x();
+      double dy = block.y() + 0.5 - eye.y();
+      double dz = block.z() + 0.5 - eye.z();
+      double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (distance <= BLOCK_RADIUS) {
+         return null;
+      }
+
+      double sinTheta = BLOCK_RADIUS / distance;
+      double cosTheta = Math.sqrt(Math.max(0.0, 1.0 - sinTheta * sinTheta));
+      return new ShadowCone(dx / distance, dy / distance, dz / distance, cosTheta, sinTheta);
+   }
+
+   static boolean boxSphereInShadow(Point eye, List<ShadowCone> cones, double x, double y, double z, double radius) {
+      for (ShadowCone cone : cones) {
+         if (VisibilityChange.sphereIntersectsCone(
+            eye.x(), eye.y(), eye.z(),
+            cone.axisX(), cone.axisY(), cone.axisZ(),
+            cone.cosTheta(), cone.sinTheta(),
+            x, y, z, radius
+         )) {
+            return true;
          }
       }
 
-      return keys;
+      return false;
+   }
+
+   record ShadowCone(double axisX, double axisY, double axisZ, double cosTheta, double sinTheta) {
    }
 
    record Point(double x, double y, double z) {

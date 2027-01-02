@@ -10,6 +10,30 @@ final class VisibilityChange {
    private VisibilityChange() {
    }
 
+   static boolean sphereIntersectsCone(
+      double eyeX, double eyeY, double eyeZ,
+      double axisX, double axisY, double axisZ,
+      double cosTheta, double sinTheta,
+      double sphereX, double sphereY, double sphereZ,
+      double sphereRadius
+   ) {
+      double vx = sphereX - eyeX;
+      double vy = sphereY - eyeY;
+      double vz = sphereZ - eyeZ;
+      double lengthSq = vx * vx + vy * vy + vz * vz;
+      double radiusSq = sphereRadius * sphereRadius;
+      if (lengthSq <= radiusSq) {
+         return true;
+      }
+
+      double length = Math.sqrt(lengthSq);
+      double sinPhi = Math.min(1.0, sphereRadius / length);
+      double cosPhi = Math.sqrt(Math.max(0.0, 1.0 - sinPhi * sinPhi));
+      double cosBound = cosTheta * cosPhi - sinTheta * sinPhi;
+      double dot = (vx * axisX + vy * axisY + vz * axisZ) / length;
+      return dot >= cosBound;
+   }
+
    static boolean segmentIntersectsBlock(
       double eyeX, double eyeY, double eyeZ,
       double targetX, double targetY, double targetZ,

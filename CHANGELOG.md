@@ -19,11 +19,12 @@
 - Cave and container visibility updates triggered by TNT/creeper explosions, falling blocks, pistons, buckets, liquids, growth, structure growth and ice/snow changes.
 
 ### Anti-ESP and freecam caves
-- Anti-ESP caches per-viewer state and queues block changes for the next update tick, coalescing building bursts into one geometry pass. A viewer is invalidated only when a changed block intersects a sight segment from the eye to the container center or any box corner sample used by `OcclusionUtil`. Inventory container changes and chunk loads use targeted invalidation; forced refresh is throttled to once per second per viewer.
+- Anti-ESP caches per-viewer state and queues block changes for the next update tick, coalescing building bursts into one geometry pass. A viewer is invalidated only when a changed block intersects a sight segment from the eye to the container center or any box corner sample used by `OcclusionUtil`. A conservative cone/sphere prefilter skips unrelated containers and nearby container boxes are cached per viewer until the container index, mode, distance or viewer position changes. Inventory container changes and chunk loads use targeted invalidation; forced refresh is throttled to once per second per viewer.
 - Cave visibility queues track membership alongside ordering, clean both on chunk unload, prune and chunk rescans, and never clear unrelated viewers' progress.
 - Newly scanned cave candidates are enqueued immediately for nearby viewers instead of waiting for the current queue to drain.
-- Occlusion changes select cave candidates only in chunks up to two chunks around the changed blocks and recheck them with an exact segment/AABB test, so placing and breaking walls both update hidden blocks without scanning the whole cave index. Pending changes are coalesced and sorted by one-second throttling. Fluid flow, spread, growth and buckets only update the cave index.
-- Cave scan and check budgets respect the server view distance. Default `cave-checks-per-tick` is 80; config version 10 lowers the old default 200 while keeping custom values.
+- Occlusion changes select cave candidate chunks with a conservative shadow cone from the eye through the changed block sphere, then recheck candidates with an exact segment/AABB test. A wall next to the viewer therefore updates caves dozens of blocks behind it, while unrelated candidate chunks are skipped; pending changes are coalesced and throttled to once per second.
+- Cave checks respect both a per-viewer budget and a global per-tick budget (`cave-total-checks-per-tick`, default 400) shared across viewers. Default scan speed is 64 columns per tick and `cave-checks-per-tick` is 80; config version 11 lowers old default scan speed and adds the global budget, while version 10 lowered the old default 200 checks budget.
+- Fluid flow, spread, growth, buckets, piston moves and explosions update the cave index without forcing redundant scans.
 
 ### Learning
 - Both the Gaussian session model and the neural model require real labeled sessions from both classes before reporting predictions; synthetic baselines or pretraining no longer make a model trusted.
@@ -36,7 +37,8 @@
 - Config is split into `config.yml`, `checks.yml`, `algorithms.yml` and `punishments.yml`; missing keys are restored with comments, broken YAML is backed up, and legacy `anticheat.checks` values migrate into `checks.yml`.
 - Versioned migrations cover config versions up to 10, checks version 2 and algorithms version 6; legacy version readers preserve old values before defaults are merged.
 - Tests cover Phase hitbox collision shapes, cave queue cleanup and refresh throttling, exact sightline geometry, baseline decay, class-prior balance, learning balance, config migrations/validation, collision math, prediction trackers, packet validation and scripts.
-- MockBukkit integration tests load the real plugin, dispatch block place events through the plugin manager, run scheduler ticks for Anti-ESP and cave scanning, and verify real listener/queue/visibility behavior. CI runs the build and tests on `main`, pull requests and `dev/**` branches.
+- MockBukkit integration tests load the real plugin, dispatch block events through the plugin manager, run scheduler ticks for Anti-ESP, cave scanning, Phase hitbox checks, block snapshot invalidation and async training paths, and verify real listener/queue/visibility behavior. A global cave ray budget test confirms per-tick raycasts stay under the configured total. CI runs the build and tests on `main`, pull requests and `dev/**` branches.
+- Block snapshot cache invalidation batches changed chunks once per event and only visits players in the affected or adjacent chunks; additional listeners cover buckets, liquid flow, growth, fading, block forms and structure growth.
 
 ## 3.1.0
 

@@ -45,6 +45,8 @@ public final class AntiEspManager implements Listener {
    private final Map<UUID, Long> lastForcedRefresh = new ConcurrentHashMap<>();
    private final Set<UUID> pendingInvalidation = ConcurrentHashMap.newKeySet();
    private final Map<UUID, Set<BlockLocation>> pendingBlockChanges = new HashMap<>();
+   private final Map<UUID, CachedViewerContainers> viewerContainersCache = new ConcurrentHashMap<>();
+   private long containerVersion = 0L;
    private volatile Material replacement;
    private volatile BlockData replacementData;
    private volatile boolean hideChests;
@@ -79,6 +81,7 @@ public final class AntiEspManager implements Listener {
       this.lastViewerChunk.clear();
       this.viewerStates.clear();
       this.pendingBlockChanges.clear();
+      this.viewerContainersCache.clear();
    }
 
    private void indexLoadedChunks() {
@@ -97,6 +100,7 @@ public final class AntiEspManager implements Listener {
       Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.computeIfAbsent(chunk.getWorld().getUID(), key -> new ConcurrentHashMap<>());
       long chunkKey = chunkKey(chunk.getX(), chunk.getZ());
       Set<BlockLocation> keys = null;
+      boolean added = false;
       for (BlockState state : chunk.getTileEntities()) {
          Block block = state.getBlock();
          if (!this.isTrackedContainer(block, state)) {
@@ -108,7 +112,12 @@ public final class AntiEspManager implements Listener {
          }
 
          if (keys.add(BlockLocation.from(block))) {
+            added = true;
          }
+      }
+
+      if (added) {
+         this.containerVersion++;
       }
    }
 
@@ -124,6 +133,7 @@ public final class AntiEspManager implements Listener {
 
       Set<BlockLocation> removed = worldIndex.remove(chunkKey(chunk.getX(), chunk.getZ()));
       if (removed != null && !removed.isEmpty()) {
+         this.containerVersion++;
          for (Set<BlockLocation> viewerHidden : this.hidden.values()) {
             viewerHidden.removeAll(removed);
          }
@@ -166,7 +176,9 @@ public final class AntiEspManager implements Listener {
 
       Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.computeIfAbsent(block.getWorld().getUID(), key -> new ConcurrentHashMap<>());
       long chunkKey = chunkKey(block.getX() >> 4, block.getZ() >> 4);
-      worldIndex.computeIfAbsent(chunkKey, key -> new HashSet<>()).add(BlockLocation.from(block));
+      if (worldIndex.computeIfAbsent(chunkKey, key -> new HashSet<>()).add(BlockLocation.from(block))) {
+         this.containerVersion++;
+      }
    }
 
    @EventHandler
@@ -327,29 +339,47 @@ public final class AntiEspManager implements Listener {
 
          Location eye = viewer.getEyeLocation();
          AntiEspInvalidation.Point eyePoint = new AntiEspInvalidation.Point(eye.getX(), eye.getY(), eye.getZ());
-         int chunkX = viewerLocation.getBlockX() >> 4;
-         int chunkZ = viewerLocation.getBlockZ() >> 4;
-         List<AntiEspInvalidation.Box> containers = new ArrayList<>();
-         for (int dx = -chunkRadius; dx <= chunkRadius; dx++) {
-            for (int dz = -chunkRadius; dz <= chunkRadius; dz++) {
-               Set<BlockLocation> chunkContainers = worldIndex.get(chunkKey(chunkX + dx, chunkZ + dz));
-               if (chunkContainers == null || chunkContainers.isEmpty()) {
-                  continue;
-               }
-
-               for (BlockLocation key : chunkContainers) {
-                  if (!hideEverywhere) {
-                     double distX = key.x() + 0.5 - viewerLocation.getX();
-                     double distY = key.y() + 0.5 - viewerLocation.getY();
-                     double distZ = key.z() + 0.5 - viewerLocation.getZ();
-                     if (distX * distX + distY * distY + distZ * distZ > maxDistanceSq) {
-                        continue;
-                     }
+         CachedViewerContainers cached = this.viewerContainersCache.get(viewerId);
+         List<AntiEspInvalidation.Box> containers;
+         if (cached != null && cached.matches(
+            world.getUID(), viewerLocation.getX(), viewerLocation.getY(), viewerLocation.getZ(),
+            this.containerVersion, hideEverywhere, maxDistance
+         )) {
+            containers = cached.boxes();
+         } else {
+            int chunkX = viewerLocation.getBlockX() >> 4;
+            int chunkZ = viewerLocation.getBlockZ() >> 4;
+            List<AntiEspInvalidation.Box> built = new ArrayList<>();
+            for (int dx = -chunkRadius; dx <= chunkRadius; dx++) {
+               for (int dz = -chunkRadius; dz <= chunkRadius; dz++) {
+                  Set<BlockLocation> chunkContainers = worldIndex.get(chunkKey(chunkX + dx, chunkZ + dz));
+                  if (chunkContainers == null || chunkContainers.isEmpty()) {
+                     continue;
                   }
 
-                  containers.add(AntiEspInvalidation.Box.ofBlock(key.x(), key.y(), key.z()));
+                  for (BlockLocation key : chunkContainers) {
+                     if (!hideEverywhere) {
+                        double distX = key.x() + 0.5 - viewerLocation.getX();
+                        double distY = key.y() + 0.5 - viewerLocation.getY();
+                        double distZ = key.z() + 0.5 - viewerLocation.getZ();
+                        if (distX * distX + distY * distY + distZ * distZ > maxDistanceSq) {
+                           continue;
+                        }
+                     }
+
+                     built.add(AntiEspInvalidation.Box.ofBlock(key.x(), key.y(), key.z()));
+                  }
                }
             }
+
+            containers = List.copyOf(built);
+            this.viewerContainersCache.put(
+               viewerId,
+               new CachedViewerContainers(
+                  world.getUID(), viewerLocation.getX(), viewerLocation.getY(), viewerLocation.getZ(),
+                  this.containerVersion, hideEverywhere, maxDistance, containers
+               )
+            );
          }
 
          if (!containers.isEmpty() && AntiEspInvalidation.affectsAnyContainer(eyePoint, containers, relevant)) {
@@ -444,6 +474,10 @@ public final class AntiEspManager implements Listener {
          }
       }
 
+      if (changed) {
+         this.containerVersion++;
+      }
+
       return changed;
    }
 
@@ -462,6 +496,7 @@ public final class AntiEspManager implements Listener {
          this.pendingInvalidation.clear();
          this.lastForcedRefresh.clear();
          this.pendingBlockChanges.clear();
+         this.viewerContainersCache.clear();
          this.indexLoadedChunks();
       }
 
@@ -637,6 +672,7 @@ public final class AntiEspManager implements Listener {
       this.viewerStates.remove(event.getPlayer().getUniqueId());
       this.pendingInvalidation.remove(event.getPlayer().getUniqueId());
       this.lastForcedRefresh.remove(event.getPlayer().getUniqueId());
+      this.viewerContainersCache.remove(event.getPlayer().getUniqueId());
    }
 
    private void restore(BlockLocation key) {
@@ -697,6 +733,7 @@ public final class AntiEspManager implements Listener {
       this.pendingInvalidation.clear();
       this.lastForcedRefresh.clear();
       this.pendingBlockChanges.clear();
+      this.viewerContainersCache.clear();
       this.indexLoadedChunks();
       this.restoreAll();
    }
@@ -739,6 +776,31 @@ public final class AntiEspManager implements Listener {
    }
 
    private record ViewerState(UUID worldId, double x, double y, double z, double dirX, double dirY, double dirZ) {
+   }
+
+   private record CachedViewerContainers(
+      UUID worldId,
+      double x,
+      double y,
+      double z,
+      long version,
+      boolean hideEverywhere,
+      double maxDistance,
+      List<AntiEspInvalidation.Box> boxes
+   ) {
+      boolean matches(UUID worldId, double x, double y, double z, long version, boolean hideEverywhere, double maxDistance) {
+         if (!this.worldId.equals(worldId)
+            || this.version != version
+            || this.hideEverywhere != hideEverywhere
+            || this.maxDistance != maxDistance) {
+            return false;
+         }
+
+         double dx = x - this.x;
+         double dy = y - this.y;
+         double dz = z - this.z;
+         return dx * dx + dy * dy + dz * dz <= 0.04;
+      }
    }
 
    private record BlockLocation(UUID worldId, int x, int y, int z) {

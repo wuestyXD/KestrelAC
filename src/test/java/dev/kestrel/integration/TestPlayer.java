@@ -12,4 +12,19 @@ final class TestPlayer extends PlayerMock {
    public boolean isOnGround() {
       return true;
    }
+
+   @Override
+   public org.bukkit.entity.Pose getPose() {
+      return org.bukkit.entity.Pose.STANDING;
+   }
+
+   @Override
+   public double getWidth() {
+      return 0.6;
+   }
+
+   @Override
+   public double getHeight() {
+      return 1.8;
+   }
 }

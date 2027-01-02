@@ -80,8 +80,9 @@
   cave-max-depth: 128
   cave-min-depth: 3
   cave-min-cover: 2
-  cave-scan-columns-per-tick: 128
+  cave-scan-columns-per-tick: 64
   cave-checks-per-tick: 80
+  cave-total-checks-per-tick: 400
   cave-replacement: STONE</code></pre>
 <p><code>mode: always</code> replaces every tracked container with the configured replacement block, even at long distance. Use <code>mode: occluded</code> if you want only wall/glass occlusion. With <code>hide-caves: true</code>, underground non-solid blocks within range are indexed in per-tick slices and shown as the solid replacement block until the viewer has a real line of sight through an opening. The scan and check budgets limit per-tick work. Freecam is not punished; hidden content is simply not sent. Viewers with <code>kestrel.bypass</code> keep normal visibility. This is a visual mitigation, not a block-interaction check.</p>
 

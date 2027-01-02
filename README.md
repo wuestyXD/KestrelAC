@@ -74,7 +74,7 @@ KillAura checks attack angle, hitbox ray misses, repeated rotation on stationary
 
 ## Anti-ESP and wall visibility
 
-`anti-esp` replaces chest-like containers with `replacement` for viewers. With `hide-caves: true` it also hides underground non-solid blocks that are covered by solid terrain, while leaving the surface, trees, water and buildings alone. Freecam is not punished; hidden data is simply not sent. `cave-scan-columns-per-tick` and `cave-checks-per-tick` limit per-tick load.
+`anti-esp` replaces chest-like containers with `replacement` for viewers. With `hide-caves: true` it also hides underground non-solid blocks that are covered by solid terrain, while leaving the surface, trees, water and buildings alone. Freecam is not punished; hidden data is simply not sent. `cave-scan-columns-per-tick`, `cave-checks-per-tick` and the shared `cave-total-checks-per-tick` limit per-tick load.
 
 `wall-visibility` keeps the player entity and nametag visible behind walls, but removes armor and held items while line of sight is blocked. Equipment is restored immediately when the target becomes visible again, including a one-tick prediction when leaving cover.
 
