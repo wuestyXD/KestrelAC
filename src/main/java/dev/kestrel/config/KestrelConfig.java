@@ -505,42 +505,16 @@ public class KestrelConfig {
    }
 
    public List<String> validate() {
-      List<String> warnings = new ArrayList<>();
-      String mode = this.getAnticheatMode();
-      if (!mode.equals("CHECKS") && !mode.equals("SIMPLE") && !mode.equals("BASIC") && !mode.equals("OFF")
-         && !mode.equals("LEARNING") && !mode.equals("SELF") && !mode.equals("SELF_LEARNING") && !mode.equals("HYBRID")) {
-         warnings.add("algorithms.yml: engine.mode has unknown value '" + mode + "', expected CHECKS, LEARNING or HYBRID");
-      }
-
-      int memory = this.getLearningMemoryLimitMb();
-      if (memory < 1) {
-         warnings.add("algorithms.yml: engine.memory-limit-mb must be at least 1 MB");
-      } else if (memory > 1024) {
-         warnings.add("algorithms.yml: engine.memory-limit-mb is above 1024 MB and may cause high memory usage");
-      }
-
-      if (this.getLearningMinSamples() < 0) {
-         warnings.add("algorithms.yml: engine.min-samples must not be negative");
-      }
-
-      if (this.getModelApiTimeoutMs() < 100) {
-         warnings.add("algorithms.yml: engine.api.timeout-ms should be at least 100 ms");
-      }
-
-      String provider = this.getModelProvider();
-      if ((provider.equals("api") || provider.equals("remote") || provider.equals("http")) && this.getModelApiUrl().isBlank()) {
-         warnings.add("algorithms.yml: engine.provider is '" + provider + "' but engine.api.url is empty");
-      }
-
-      if (this.getFlagThreshold() <= 0) {
-         warnings.add("algorithms.yml: engine.flag-threshold must be greater than 0");
-      }
-
-      if (this.getEngineAlgorithms().isEmpty()) {
-         warnings.add("algorithms.yml: engine.algorithms is empty; falling back to gaussian");
-      }
-
-      return warnings;
+      return ConfigValidator.validateAlgorithms(
+         this.getAnticheatMode(),
+         this.getLearningMemoryLimitMb(),
+         this.getLearningMinSamples(),
+         this.getModelApiTimeoutMs(),
+         this.getModelProvider(),
+         this.getModelApiUrl(),
+         this.getFlagThreshold(),
+         this.getEngineAlgorithms()
+      );
    }
 
    public boolean isAntiEspOccludeGlass() {

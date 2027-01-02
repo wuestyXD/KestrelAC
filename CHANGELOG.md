@@ -23,6 +23,7 @@
 
 ### Tests
 - Updated learning engine tests for real-session trust semantics.
+- Extracted algorithm config validation into `ConfigValidator` and added unit tests for all warning branches.
 
 ## 3.1.0
 
