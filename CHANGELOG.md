@@ -18,7 +18,7 @@
 
 ### Learning
 - The baseline priors no longer make the learning model trusted on their own. Real labeled sessions are required before predictions are used.
-- The neural model also requires real samples before it is shown as trusted.
+- The neural model also requires real samples before it is shown as trusted; synthetic pretraining was removed and the saved model stores the real sample count.
 - `auto-train-legit` is disabled by default to avoid skewing the legit class on new installs.
 
 ### Tests

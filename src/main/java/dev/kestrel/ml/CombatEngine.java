@@ -42,7 +42,7 @@ public class CombatEngine {
    private int realSamples = 0;
    private volatile double accuracy = -1.0;
    private static final int MAGIC = 0x4E41434D;
-   private static final int FORMAT_VERSION = 2;
+   private static final int FORMAT_VERSION = 3;
    private static final int MIN_TRUST = 30;
    private static final int BATCH_SIZE = 16;
    private static final int EPOCHS_BATCH = 10;
@@ -61,125 +61,19 @@ public class CombatEngine {
             this.loadModel();
             this.plugin.getLogger().info("[Kestrel] Model loaded. Samples seen: " + this.totalSamples);
          } catch (Exception e) {
-            this.plugin.getLogger().warning("[Kestrel] Model incompatible (" + e.getMessage() + "); training a new model");
+            this.plugin.getLogger().warning("[Kestrel] Model incompatible (" + e.getMessage() + "); starting fresh");
             this.totalSamples = 0;
+            this.realSamples = 0;
             this.accuracy = -1.0;
             this.initWeights();
-            this.pretrain();
-            this.plugin.getLogger().info("[Kestrel] Re-trained. Architecture: 16->32->16->2, samples: " + this.totalSamples);
+            this.plugin.getLogger().info("[Kestrel] Network initialized. Architecture: 16->32->16->2. Waiting for labeled sessions");
          }
       } else {
          this.plugin.getLogger().info("[Kestrel] Initializing model");
          this.initWeights();
-         this.plugin.getLogger().info("[Kestrel] Loading initial training data");
-         this.pretrain();
          this.plugin.getLogger().info("[Kestrel] Network ready. Architecture: 16->32->16->2");
-         this.plugin.getLogger().info("[Kestrel] Pre-training done. Samples: " + this.totalSamples + ". Predictions active");
+         this.plugin.getLogger().info("[Kestrel] Waiting for labeled sessions before predictions");
       }
-   }
-
-   private void pretrain() {
-      Random rng = new Random(1337L);
-
-      for (int i = 0; i < 400; i++) {
-         double[] legit = new double[]{
-            this.norm(rng.nextGaussian() * 2.0 + 8.0, 0.0, 30.0),
-            this.norm(rng.nextGaussian() * 1.0 + 3.0, 0.0, 10.0),
-            this.norm(rng.nextGaussian() * 8.0 + 15.0, 0.0, 360.0),
-            this.norm(rng.nextGaussian() * 0.1 + 2.8, 0.0, 10.0),
-            this.norm(rng.nextGaussian() * 0.5 + 4.0, 0.0, 20.0),
-            this.norm(rng.nextGaussian() * 1.0, -20.0, 20.0),
-            this.norm(Math.abs(rng.nextGaussian() * 15.0 + 20.0), 0.0, 720.0),
-            this.norm(Math.abs(rng.nextGaussian() * 5.0 + 5.0), 0.0, 180.0),
-            this.norm(0.9 + rng.nextDouble() * 0.1, 0.0, 1.0),
-            this.norm(rng.nextDouble() * 0.05, 0.0, 5.0),
-            this.norm(rng.nextDouble() * 0.1, 0.0, 1.0),
-            this.norm(rng.nextDouble() * 0.1, 0.0, 1.0)
-         };
-         double[] legit16 = new double[16];
-         System.arraycopy(legit, 0, legit16, 0, 12);
-         legit16[12] = this.norm(rng.nextDouble() * 3.0, 0.0, 50.0);
-         legit16[13] = this.norm(rng.nextDouble() * 3.0, 0.0, 50.0);
-         legit16[14] = this.norm(rng.nextDouble() * 2.0, 0.0, 30.0);
-         legit16[15] = this.norm(rng.nextDouble() * 200.0, 0.0, 500.0);
-         this.trainRaw(this.clamp(legit16), 0);
-      }
-
-      for (int i = 0; i < 400; i++) {
-         double type = rng.nextDouble();
-         double[] cheat;
-         if (type < 0.25) {
-            cheat = new double[]{
-               this.norm(rng.nextGaussian() * 1.0 + 16.0, 0.0, 30.0),
-               this.norm(rng.nextDouble() * 0.3, 0.0, 10.0),
-               this.norm(rng.nextGaussian() * 5.0 + 120.0, 0.0, 360.0),
-               this.norm(rng.nextGaussian() * 0.1 + 4.5, 0.0, 10.0),
-               this.norm(rng.nextGaussian() * 0.5 + 4.0, 0.0, 20.0),
-               this.norm(rng.nextGaussian(), -20.0, 20.0),
-               this.norm(Math.abs(rng.nextGaussian() * 30.0 + 60.0), 0.0, 720.0),
-               this.norm(Math.abs(rng.nextGaussian() * 10.0 + 20.0), 0.0, 180.0),
-               this.norm(0.8 + rng.nextDouble() * 0.2, 0.0, 1.0),
-               this.norm(rng.nextDouble() * 0.08, 0.0, 5.0),
-               this.norm(rng.nextDouble() * 0.15, 0.0, 1.0),
-               this.norm(0.5 + rng.nextDouble() * 0.5, 0.0, 1.0)
-            };
-         } else if (type < 0.5) {
-            cheat = new double[]{
-               this.norm(rng.nextGaussian() * 2.0 + 9.0, 0.0, 30.0),
-               this.norm(rng.nextGaussian() * 1.0 + 3.0, 0.0, 10.0),
-               this.norm(rng.nextGaussian() * 8.0 + 12.0, 0.0, 360.0),
-               this.norm(rng.nextGaussian() * 0.1 + 2.9, 0.0, 10.0),
-               this.norm(rng.nextGaussian() * 1.0 + 12.0, 0.0, 20.0),
-               this.norm(rng.nextGaussian() * 2.0 + 5.0, -20.0, 20.0),
-               this.norm(Math.abs(rng.nextGaussian() * 20.0 + 40.0), 0.0, 720.0),
-               this.norm(Math.abs(rng.nextGaussian() * 5.0 + 8.0), 0.0, 180.0),
-               this.norm(0.85 + rng.nextDouble() * 0.15, 0.0, 1.0),
-               this.norm(rng.nextDouble() * 0.06, 0.0, 5.0),
-               this.norm(rng.nextDouble() * 0.1, 0.0, 1.0),
-               this.norm(rng.nextDouble() * 0.1, 0.0, 1.0)
-            };
-         } else if (type < 0.75) {
-            cheat = new double[]{
-               this.norm(rng.nextGaussian() * 1.0 + 18.0, 0.0, 30.0),
-               this.norm(rng.nextDouble() * 0.2, 0.0, 10.0),
-               this.norm(rng.nextGaussian() * 5.0 + 12.0, 0.0, 360.0),
-               this.norm(rng.nextGaussian() * 0.1 + 2.9, 0.0, 10.0),
-               this.norm(rng.nextGaussian() * 0.5 + 4.0, 0.0, 20.0),
-               this.norm(rng.nextGaussian(), -20.0, 20.0),
-               this.norm(Math.abs(rng.nextGaussian() * 15.0 + 25.0), 0.0, 720.0),
-               this.norm(Math.abs(rng.nextGaussian() * 5.0 + 6.0), 0.0, 180.0),
-               this.norm(0.9 + rng.nextDouble() * 0.1, 0.0, 1.0),
-               this.norm(rng.nextDouble() * 0.07, 0.0, 5.0),
-               this.norm(rng.nextDouble() * 0.1, 0.0, 1.0),
-               this.norm(rng.nextDouble() * 0.15, 0.0, 1.0)
-            };
-         } else {
-            cheat = new double[]{
-               this.norm(rng.nextGaussian() * 2.0 + 9.0, 0.0, 30.0),
-               this.norm(rng.nextGaussian() * 1.0 + 3.0, 0.0, 10.0),
-               this.norm(rng.nextGaussian() * 8.0 + 14.0, 0.0, 360.0),
-               this.norm(rng.nextGaussian() * 0.1 + 2.85, 0.0, 10.0),
-               this.norm(rng.nextGaussian() * 0.5 + 4.0, 0.0, 20.0),
-               this.norm(rng.nextGaussian(), -20.0, 20.0),
-               this.norm(Math.abs(rng.nextGaussian() * 15.0 + 25.0), 0.0, 720.0),
-               this.norm(Math.abs(rng.nextGaussian() * 5.0 + 6.0), 0.0, 180.0),
-               this.norm(rng.nextDouble() * 0.15, 0.0, 1.0),
-               this.norm(0.3 + rng.nextDouble() * 0.7, 0.0, 5.0),
-               this.norm(rng.nextDouble() * 0.2, 0.0, 1.0),
-               this.norm(rng.nextDouble() * 0.2, 0.0, 1.0)
-            };
-         }
-
-         double[] cheat16 = new double[16];
-         System.arraycopy(cheat, 0, cheat16, 0, 12);
-         cheat16[12] = this.norm(rng.nextDouble() * 40.0 + 10.0, 0.0, 50.0);
-         cheat16[13] = this.norm(rng.nextDouble() * 40.0 + 10.0, 0.0, 50.0);
-         cheat16[14] = this.norm(rng.nextDouble() * 20.0 + 5.0, 0.0, 30.0);
-         cheat16[15] = this.norm(rng.nextDouble() * 100.0, 0.0, 500.0);
-         this.trainRaw(this.clamp(cheat16), 1);
-      }
-
-      this.flushBuffer();
    }
 
    private double[] clamp(double[] arr) {
@@ -511,6 +405,7 @@ public class CombatEngine {
             d.writeInt(H2);
             d.writeInt(OUTPUT);
             d.writeInt(this.totalSamples);
+            d.writeInt(this.realSamples);
             this.s2d(d, this.w1, 16, 32);
             this.s1d(d, this.b1, 32);
             this.s2d(d, this.w2, 32, 16);
@@ -549,6 +444,7 @@ public class CombatEngine {
          }
 
          this.totalSamples = d.readInt();
+         this.realSamples = d.readInt();
          this.w1 = this.l2d(d, 16, 32);
          this.b1 = this.l1d(d, 32);
          this.w2 = this.l2d(d, 32, 16);
