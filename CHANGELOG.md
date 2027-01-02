@@ -18,6 +18,17 @@
 - Flight prediction now clamps the expected vertical move against block collision shapes when an offset looks suspicious, so slabs, ceilings and partial blocks do not require flagging to get collision compensation.
 - Phase checks the full player hitbox against actual block collision shapes instead of only material names, so open doors, trapdoors, fences and partial blocks use their real shapes.
 
+### Review fixes
+- Fixed legacy config migration order: `checks.yml` is no longer pre-created before `KestrelConfig`, and old config versions are read before defaults are merged so versioned migrations actually run.
+- Added migration tests for copying old `anticheat.checks` values into fresh and existing `checks.yml` and for reading legacy config versions.
+- Scaffold detection is back to flagging fast underfoot placement when not looking steeply down (`pitch < 55`), with the test updated.
+- KillAura rotation snap and multi-target burst checks are switchable and disabled by default (`snap-enabled`, `multi-target-enabled`).
+- AutoArmor is disabled by default and uses a short change window to catch staged armor swaps; checks.yml comments now match.
+- FastPlace counts real `BlockPlaceEvent` placements; FastBreak ignores creative and spectator players.
+- Anti-ESP default container distance is 64 blocks instead of unlimited.
+- CombatEngine feature extraction is synchronized and `lastPrediction` is volatile; code fallback defaults were aligned with checks.yml values.
+- Removed the duplicate unused AntiKnockbackCheck from PacketManager.
+
 ### Checks
 - AntiKnockback now has configurable check delay, max ping, required streak and streak reset time; high-ping victims are skipped and old streaks expire.
 - Violation tracking moved to a synchronized ledger with isolated snapshots and clamped decay totals.
