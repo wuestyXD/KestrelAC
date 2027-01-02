@@ -59,10 +59,7 @@ public class PlayerDataManager implements Listener {
       } else if (
          this.plugin.getKestrelConfig().isAutoTrainLegit()
             && this.plugin.getKestrelConfig().isLearnFromMistakes()
-            && (this.plugin.getLearningEngine() == null
-               || LearningBalance.shouldAutoTrainLegit(
-                  this.plugin.getLearningEngine().legitSessions(), this.plugin.getLearningEngine().cheatSessions()
-               ))
+            && this.canAutoTrainLegit()
             && !data.isFlagged()
             && data.getTotalViolations() <= 2
             && System.currentTimeMillis() - data.getJoinTime() >= 120000L
@@ -74,6 +71,16 @@ public class PlayerDataManager implements Listener {
                }
             });
       }
+   }
+
+   private boolean canAutoTrainLegit() {
+      var learning = this.plugin.getLearningEngine();
+      if (learning != null) {
+         return LearningBalance.shouldAutoTrainLegit(learning.legitSessions(), learning.cheatSessions());
+      }
+
+      var combat = this.plugin.getCombatEngine();
+      return combat == null || LearningBalance.shouldAutoTrainLegit(combat.getRealLegitSamples(), combat.getRealCheatSamples());
    }
 
    public PlayerData get(Player player) {

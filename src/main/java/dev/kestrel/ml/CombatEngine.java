@@ -16,6 +16,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class CombatEngine {
    public static final int INPUT_FEATURES = 16;
@@ -39,8 +40,8 @@ public class CombatEngine {
    private final List<double[]> bufferX = new ArrayList<>();
    private final List<Integer> bufferY = new ArrayList<>();
    private int totalSamples = 0;
-   private int realCheatSamples = 0;
-   private int realLegitSamples = 0;
+   private final AtomicInteger realCheatSamples = new AtomicInteger();
+   private final AtomicInteger realLegitSamples = new AtomicInteger();
    private volatile double accuracy = -1.0;
    private static final int MAGIC = 0x4E41434D;
    private static final int FORMAT_VERSION = 4;
@@ -64,8 +65,8 @@ public class CombatEngine {
          } catch (Exception e) {
             this.plugin.getLogger().warning("[Kestrel] Model incompatible (" + e.getMessage() + "); starting fresh");
             this.totalSamples = 0;
-            this.realCheatSamples = 0;
-            this.realLegitSamples = 0;
+            this.realCheatSamples.set(0);
+            this.realLegitSamples.set(0);
             this.accuracy = -1.0;
             this.initWeights();
             this.plugin.getLogger().info("[Kestrel] Network initialized. Architecture: 16->32->16->2. Waiting for labeled sessions");
@@ -108,12 +109,12 @@ public class CombatEngine {
    }
 
    public void trainOnCheat(PlayerData data) {
-      this.realCheatSamples++;
+      this.realCheatSamples.incrementAndGet();
       this.addSample(this.extractFeatures(data), 1);
    }
 
    public void trainOnLegit(PlayerData data) {
-      this.realLegitSamples++;
+      this.realLegitSamples.incrementAndGet();
       this.addSample(this.extractFeatures(data), 0);
    }
 
@@ -413,8 +414,8 @@ public class CombatEngine {
             d.writeInt(H2);
             d.writeInt(OUTPUT);
             d.writeInt(this.totalSamples);
-            d.writeInt(this.realCheatSamples);
-            d.writeInt(this.realLegitSamples);
+            d.writeInt(this.realCheatSamples.get());
+            d.writeInt(this.realLegitSamples.get());
             this.s2d(d, this.w1, 16, 32);
             this.s1d(d, this.b1, 32);
             this.s2d(d, this.w2, 32, 16);
@@ -453,8 +454,8 @@ public class CombatEngine {
          }
 
          this.totalSamples = d.readInt();
-         this.realCheatSamples = d.readInt();
-         this.realLegitSamples = d.readInt();
+         this.realCheatSamples.set(d.readInt());
+         this.realLegitSamples.set(d.readInt());
          this.w1 = this.l2d(d, 16, 32);
          this.b1 = this.l1d(d, 32);
          this.w2 = this.l2d(d, 32, 16);
@@ -527,7 +528,15 @@ public class CombatEngine {
    }
 
    public boolean isTrusted() {
-      return isTrustworthy(this.totalSamples, this.realCheatSamples, this.realLegitSamples);
+      return isTrustworthy(this.totalSamples, this.realCheatSamples.get(), this.realLegitSamples.get());
+   }
+
+   public int getRealCheatSamples() {
+      return this.realCheatSamples.get();
+   }
+
+   public int getRealLegitSamples() {
+      return this.realLegitSamples.get();
    }
 
    static boolean isTrustworthy(int totalSamples, int realCheat, int realLegit) {

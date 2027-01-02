@@ -128,7 +128,7 @@ public final class AntiEspManager implements Listener {
    public void onChunkLoad(ChunkLoadEvent event) {
       if (this.plugin.getKestrelConfig().isAntiEspEnabled()) {
          this.indexChunk(event.getChunk());
-         this.invalidateNear(new Location(event.getWorld(), (event.getChunk().getX() << 4) + 8, 64.0, (event.getChunk().getZ() << 4) + 8));
+         this.invalidateNearChunk(event.getChunk());
       }
    }
 
@@ -141,7 +141,9 @@ public final class AntiEspManager implements Listener {
    public void onBlockPlace(BlockPlaceEvent event) {
       if (this.plugin.getKestrelConfig().isAntiEspEnabled()) {
          this.addIndexed(event.getBlockPlaced());
-         this.invalidateNear(event.getBlockPlaced().getLocation());
+         if (this.affectsOcclusion(event.getBlockPlaced().getType())) {
+            this.invalidateNear(event.getBlockPlaced().getLocation());
+         }
       }
    }
 
@@ -157,30 +159,35 @@ public final class AntiEspManager implements Listener {
 
       Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.computeIfAbsent(block.getWorld().getUID(), key -> new ConcurrentHashMap<>());
       long chunkKey = chunkKey(block.getX() >> 4, block.getZ() >> 4);
-      if (worldIndex.computeIfAbsent(chunkKey, key -> new HashSet<>()).add(BlockLocation.from(block))) {
-      }
+      worldIndex.computeIfAbsent(chunkKey, key -> new HashSet<>()).add(BlockLocation.from(block));
    }
 
    @EventHandler
    public void onBlockBreak(BlockBreakEvent event) {
       this.removeIndexed(event.getBlock());
-      this.invalidateNear(event.getBlock().getLocation());
+      if (this.affectsOcclusion(event.getBlock().getType())) {
+         this.invalidateNear(event.getBlock().getLocation());
+      }
    }
 
    @EventHandler
    public void onBlockExplode(BlockExplodeEvent event) {
       for (Block block : event.blockList()) {
          this.removeIndexed(block);
+         if (this.affectsOcclusion(block.getType())) {
+            this.invalidateNear(block.getLocation());
+         }
       }
-
    }
 
    @EventHandler
    public void onEntityExplode(EntityExplodeEvent event) {
       for (Block block : event.blockList()) {
          this.removeIndexed(block);
+         if (this.affectsOcclusion(block.getType())) {
+            this.invalidateNear(block.getLocation());
+         }
       }
-
    }
 
    @EventHandler
@@ -218,6 +225,30 @@ public final class AntiEspManager implements Listener {
          this.invalidateNear(block.getRelative(event.getDirection()).getLocation());
          this.scheduleContainerRefresh(block.getLocation());
          this.scheduleContainerRefresh(block.getRelative(event.getDirection()).getLocation());
+      }
+   }
+
+   private boolean affectsOcclusion(Material material) {
+      return material != null && (material.isSolid() || material.isOccluding());
+   }
+
+   private void invalidateNearChunk(Chunk chunk) {
+      World world = chunk.getWorld();
+      if (world == null) {
+         return;
+      }
+
+      double maxDistance = this.plugin.getKestrelConfig().getAntiEspMaxDistance();
+      double range = maxDistance <= 0.0 ? Double.MAX_VALUE : maxDistance + 16.0;
+      double rangeSq = range == Double.MAX_VALUE ? Double.MAX_VALUE : range * range;
+      double centerX = (chunk.getX() << 4) + 8.0;
+      double centerZ = (chunk.getZ() << 4) + 8.0;
+      for (Player player : world.getPlayers()) {
+         double dx = player.getLocation().getX() - centerX;
+         double dz = player.getLocation().getZ() - centerZ;
+         if (rangeSq == Double.MAX_VALUE || dx * dx + dz * dz <= rangeSq) {
+            this.viewerStates.remove(player.getUniqueId());
+         }
       }
    }
 
@@ -276,8 +307,6 @@ public final class AntiEspManager implements Listener {
          }
       }
 
-      if (changed) {
-      }
    }
 
    private void update() {

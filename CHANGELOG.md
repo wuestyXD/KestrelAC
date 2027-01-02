@@ -28,6 +28,15 @@
 - Cave hiding clears visibility queues only for viewers near changed blocks/chunks, so breaking a wall updates hidden blocks behind it without waiting for a global refill.
 - Config version readers no longer hardcode old defaults for missing files; legacy `config.yml` + legacy checks migration now applies version 1 checks migration when `checks.yml` is absent.
 
+### Review fixes 3
+- Freecam cave visibility no longer clears all viewer queues on every scanned chunk. Chunk scan completion leaves queues alone; structural block changes mark affected viewers for a later refill and push currently hidden blocks back to the front of their queue.
+- Fluid flow, block spread, fading, growth and buckets refresh only the block index without invalidating occlusion queues; placement, breaking, explosions, entity changes and pistons use the scoped invalidation.
+- Anti-ESP explosions, pistons and entity changes now invalidate only nearby viewers and only when the changed block can affect occlusion; chunk-load invalidation uses horizontal distance, and the empty `if (changed)` block was removed.
+- `LearningEngine` baseline weight now fades with real sessions (`100 / (1 + min(cheat, legit) / 5)`), with a test.
+- Auto-train balancing also applies in `CHECKS` mode via `CombatEngine` real sample counts; those counters are now atomic and exposed with getters.
+- Phase uses the player's current width/height, skips swimming/fall-flying poses and checks box overlap before block collision shapes. Added pose-height tests.
+- Prediction jobs in `BaseCheck` are limited to one in-flight task per player so flags with VL % 5 do not queue unbounded async work.
+
 ### Review fixes
 - Fixed legacy config migration order: `checks.yml` is no longer pre-created before `KestrelConfig`, and old config versions are read before defaults are merged so versioned migrations actually run.
 - Added migration tests for copying old `anticheat.checks` values into fresh and existing `checks.yml` and for reading legacy config versions.

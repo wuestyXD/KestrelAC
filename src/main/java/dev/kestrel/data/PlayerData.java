@@ -147,6 +147,7 @@ public class PlayerData {
    private boolean flagged = false;
    private boolean whitelisted = false;
    private volatile PredictionResult lastPrediction = null;
+   private boolean predictionPending = false;
    private boolean movementDebug = false;
    private boolean frozen = false;
    private boolean markedCheat = false;
@@ -744,6 +745,19 @@ public class PlayerData {
 
    public synchronized void setLastPrediction(PredictionResult p) {
       this.lastPrediction = p;
+   }
+
+   public synchronized boolean tryStartPrediction() {
+      if (this.predictionPending) {
+         return false;
+      }
+
+      this.predictionPending = true;
+      return true;
+   }
+
+   public synchronized void finishPrediction() {
+      this.predictionPending = false;
    }
    
    public boolean isFrozen() {
@@ -1367,6 +1381,7 @@ public class PlayerData {
       this.noKbLastTimeMs = 0L;
       this.lastMovementPacketTime = 0L;
       this.lastPositionPacketTime = 0L;
+      this.predictionPending = false;
       this.blockSnapshotWorld = null;
       this.blockSnapshotBucket = -1L;
    }

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.ChunkSnapshot;
@@ -62,6 +63,7 @@ public final class FreecamCaveManager implements Listener {
    private final Map<UUID, ArrayDeque<BlockPos>> viewerQueues = new HashMap<>();
    private final Map<UUID, Long> viewerChunk = new HashMap<>();
    private final Map<UUID, EyeState> viewerEyeState = new HashMap<>();
+   private final Set<UUID> pendingRefills = ConcurrentHashMap.newKeySet();
    private final ArrayDeque<ChunkRequest> chunkQueue = new ArrayDeque<>();
    private final Set<ChunkKey> queuedChunks = new HashSet<>();
    private ScanJob scanJob;
@@ -93,6 +95,7 @@ public final class FreecamCaveManager implements Listener {
       this.viewerQueues.clear();
       this.viewerChunk.clear();
       this.viewerEyeState.clear();
+      this.pendingRefills.clear();
       this.chunkQueue.clear();
       this.queuedChunks.clear();
       this.scanJob = null;
@@ -298,7 +301,6 @@ public final class FreecamCaveManager implements Listener {
                   this.restoreRemovedCandidates(finished.worldId, removed);
                }
             }
-            this.invalidateViewersNear(this.scanJob.world, (finished.chunkX << 4) + 8, (finished.chunkZ << 4) + 8);
             this.scanJob = null;
          }
       }
@@ -426,6 +428,11 @@ public final class FreecamCaveManager implements Listener {
       Location eye = viewer.getEyeLocation();
       EyeState previous = this.viewerEyeState.get(viewer.getUniqueId());
       long now = System.currentTimeMillis();
+      if (this.pendingRefills.remove(viewer.getUniqueId())) {
+         this.viewerEyeState.put(viewer.getUniqueId(), new EyeState(eye, now));
+         return true;
+      }
+
       if (previous == null) {
          this.viewerEyeState.put(viewer.getUniqueId(), new EyeState(eye, now));
          return true;
@@ -619,45 +626,45 @@ public final class FreecamCaveManager implements Listener {
    @EventHandler
    public void onBlockPlace(BlockPlaceEvent event) {
       if (this.enabled()) {
-         this.scheduleBlockRefresh(event.getBlock().getLocation());
+         this.scheduleBlockRefresh(event.getBlock().getLocation(), true);
       }
    }
 
    @EventHandler
    public void onBlockBreak(BlockBreakEvent event) {
       if (this.enabled()) {
-         this.scheduleBlockRefresh(event.getBlock().getLocation());
+         this.scheduleBlockRefresh(event.getBlock().getLocation(), true);
       }
    }
 
    @EventHandler
    public void onBlockExplode(BlockExplodeEvent event) {
       if (this.enabled()) {
-         this.scheduleRefresh(event.blockList());
+         this.scheduleRefresh(event.blockList(), true);
       }
    }
 
    @EventHandler
    public void onEntityExplode(EntityExplodeEvent event) {
       if (this.enabled()) {
-         this.scheduleRefresh(event.blockList());
+         this.scheduleRefresh(event.blockList(), true);
       }
    }
 
    @EventHandler
    public void onEntityChangeBlock(EntityChangeBlockEvent event) {
       if (this.enabled()) {
-         this.scheduleBlockRefresh(event.getBlock().getLocation());
+         this.scheduleBlockRefresh(event.getBlock().getLocation(), true);
       }
    }
 
    @EventHandler
    public void onPistonExtend(BlockPistonExtendEvent event) {
       if (this.enabled()) {
-         this.scheduleBlockRefresh(event.getBlock().getLocation());
+         this.scheduleBlockRefresh(event.getBlock().getLocation(), true);
          for (Block block : event.getBlocks()) {
-            this.scheduleBlockRefresh(block.getLocation());
-            this.scheduleBlockRefresh(block.getRelative(event.getDirection()).getLocation());
+            this.scheduleBlockRefresh(block.getLocation(), true);
+            this.scheduleBlockRefresh(block.getRelative(event.getDirection()).getLocation(), true);
          }
       }
    }
@@ -665,10 +672,10 @@ public final class FreecamCaveManager implements Listener {
    @EventHandler
    public void onPistonRetract(BlockPistonRetractEvent event) {
       if (this.enabled()) {
-         this.scheduleBlockRefresh(event.getBlock().getLocation());
+         this.scheduleBlockRefresh(event.getBlock().getLocation(), true);
          for (Block block : event.getBlocks()) {
-            this.scheduleBlockRefresh(block.getLocation());
-            this.scheduleBlockRefresh(block.getRelative(event.getDirection()).getLocation());
+            this.scheduleBlockRefresh(block.getLocation(), true);
+            this.scheduleBlockRefresh(block.getRelative(event.getDirection()).getLocation(), true);
          }
       }
    }
@@ -676,42 +683,42 @@ public final class FreecamCaveManager implements Listener {
    @EventHandler
    public void onBucketEmpty(PlayerBucketEmptyEvent event) {
       if (this.enabled()) {
-         this.scheduleBlockRefresh(event.getBlock().getLocation());
+         this.scheduleBlockRefresh(event.getBlock().getLocation(), false);
       }
    }
 
    @EventHandler
    public void onBucketFill(PlayerBucketFillEvent event) {
       if (this.enabled()) {
-         this.scheduleBlockRefresh(event.getBlock().getLocation());
+         this.scheduleBlockRefresh(event.getBlock().getLocation(), false);
       }
    }
 
    @EventHandler
    public void onBlockSpread(BlockSpreadEvent event) {
       if (this.enabled()) {
-         this.scheduleBlockRefresh(event.getBlock().getLocation());
+         this.scheduleBlockRefresh(event.getBlock().getLocation(), false);
       }
    }
 
    @EventHandler
    public void onBlockFromTo(BlockFromToEvent event) {
       if (this.enabled()) {
-         this.scheduleBlockRefresh(event.getToBlock().getLocation());
+         this.scheduleBlockRefresh(event.getToBlock().getLocation(), false);
       }
    }
 
    @EventHandler
    public void onBlockFade(BlockFadeEvent event) {
       if (this.enabled()) {
-         this.scheduleBlockRefresh(event.getBlock().getLocation());
+         this.scheduleBlockRefresh(event.getBlock().getLocation(), false);
       }
    }
 
    @EventHandler
    public void onBlockGrow(BlockGrowEvent event) {
       if (this.enabled()) {
-         this.scheduleBlockRefresh(event.getBlock().getLocation());
+         this.scheduleBlockRefresh(event.getBlock().getLocation(), false);
       }
    }
 
@@ -728,12 +735,12 @@ public final class FreecamCaveManager implements Listener {
 
       Bukkit.getScheduler().runTask(this.plugin, () -> {
          for (Location location : locations) {
-            this.refreshBlockState(location);
+            this.refreshBlockState(location, false);
          }
       });
    }
 
-   private void scheduleRefresh(List<Block> blocks) {
+   private void scheduleRefresh(List<Block> blocks, boolean occlusionChange) {
       List<Location> locations = new ArrayList<>();
       for (Block block : blocks) {
          locations.add(block.getLocation());
@@ -741,14 +748,14 @@ public final class FreecamCaveManager implements Listener {
 
       Bukkit.getScheduler().runTask(this.plugin, () -> {
          for (Location location : locations) {
-            this.refreshBlockState(location);
+            this.refreshBlockState(location, occlusionChange);
          }
       });
    }
 
-   private void scheduleBlockRefresh(Location location) {
+   private void scheduleBlockRefresh(Location location, boolean occlusionChange) {
       Location copy = location.clone();
-      Bukkit.getScheduler().runTask(this.plugin, () -> this.refreshBlockState(copy));
+      Bukkit.getScheduler().runTask(this.plugin, () -> this.refreshBlockState(copy, occlusionChange));
    }
 
    private void restoreRemovedCandidates(UUID worldId, Set<BlockPos> removed) {
@@ -776,7 +783,7 @@ public final class FreecamCaveManager implements Listener {
       }
    }
 
-   private void refreshBlockState(Location location) {
+   private void refreshBlockState(Location location, boolean occlusionChange) {
       World world = location.getWorld();
       if (world == null) {
          return;
@@ -814,7 +821,9 @@ public final class FreecamCaveManager implements Listener {
          }
       }
 
-      this.invalidateViewersNear(world, x, z);
+      if (occlusionChange) {
+         this.invalidateViewersNear(world, x, z);
+      }
    }
 
    private void invalidateViewersNear(World world, int blockX, int blockZ) {
@@ -827,9 +836,20 @@ public final class FreecamCaveManager implements Listener {
       for (Player viewer : world.getPlayers()) {
          double dx = viewer.getLocation().getX() - blockX;
          double dz = viewer.getLocation().getZ() - blockZ;
-         if (dx * dx + dz * dz <= maxSq) {
-            this.viewerQueues.remove(viewer.getUniqueId());
-            this.viewerEyeState.remove(viewer.getUniqueId());
+         if (dx * dx + dz * dz > maxSq) {
+            continue;
+         }
+
+         UUID viewerId = viewer.getUniqueId();
+         this.pendingRefills.add(viewerId);
+         Set<BlockPos> hidden = this.hiddenByViewer.get(viewerId);
+         if (hidden != null && !hidden.isEmpty()) {
+            ArrayDeque<BlockPos> queue = this.viewerQueues.computeIfAbsent(viewerId, key -> new ArrayDeque<>());
+            for (BlockPos pos : new ArrayList<>(hidden)) {
+               if (!queue.contains(pos)) {
+                  queue.addFirst(pos);
+               }
+            }
          }
       }
    }
@@ -904,6 +924,7 @@ public final class FreecamCaveManager implements Listener {
       this.viewerQueues.remove(uuid);
       this.viewerChunk.remove(uuid);
       this.viewerEyeState.remove(uuid);
+      this.pendingRefills.remove(uuid);
    }
 
    private static long chunkKey(int x, int z) {

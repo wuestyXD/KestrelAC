@@ -126,4 +126,13 @@ class LearningEngineTest {
       assertTrue(loaded.predictFeatures(vector(0.75, 0.03, random)) > 0.8);
       assertTrue(loaded.predictFeatures(vector(0.25, 0.03, random)) < 0.2);
    }
+
+   @Test
+   void baselineWeightFadesAsRealSessionsGrow() {
+      assertEquals(100.0, LearningEngine.baselineWeight(0, 0), 1.0E-9);
+      assertEquals(20.0, LearningEngine.baselineWeight(20, 20), 1.0E-9);
+      assertEquals(100.0, LearningEngine.baselineWeight(100, 0), 1.0E-9);
+      assertTrue(LearningEngine.baselineWeight(100, 100) < 5.0);
+      assertTrue(LearningEngine.baselineWeight(20, 100) > LearningEngine.baselineWeight(100, 100));
+   }
 }

@@ -66,35 +66,35 @@ public class PhaseCheck extends BaseCheck {
    }
 
    private String solidBlockInHitbox(Player player, Location location) {
-      World world = location.getWorld();
+      double height = CheckRules.phaseHeight(player.getHeight(), player.isSwimming() || player.getPose() == Pose.SWIMMING);
+      double halfWidth = Math.max(0.1, (player.getWidth() > 0.0 ? player.getWidth() * 0.5 : 0.3) - 0.001);
+      return solidBlockInHitbox(location.getWorld(), location.getX(), location.getY(), location.getZ(), halfWidth, height);
+   }
+
+   static String solidBlockInHitbox(World world, double x, double y, double z, double halfWidth, double height) {
       if (world == null) {
          return null;
       }
 
-      double height = CheckRules.phaseHeight(player.getHeight(), player.isSwimming() || player.getPose() == Pose.SWIMMING);
-      double halfWidth = Math.max(0.1, (player.getWidth() > 0.0 ? player.getWidth() * 0.5 : 0.3) - 0.001);
-      double minY = location.getY() + 0.001;
-      double maxY = location.getY() + Math.max(0.2, height - 0.001);
-      BoundingBox playerBox = new BoundingBox(
-         location.getX() - halfWidth, minY, location.getZ() - halfWidth,
-         location.getX() + halfWidth, maxY, location.getZ() + halfWidth
-      );
+      double minY = y + 0.001;
+      double maxY = y + Math.max(0.2, height - 0.001);
+      BoundingBox playerBox = new BoundingBox(x - halfWidth, minY, z - halfWidth, x + halfWidth, maxY, z + halfWidth);
       int minX = (int)Math.floor(playerBox.getMinX());
       int maxX = (int)Math.floor(playerBox.getMaxX());
       int minBlockY = (int)Math.floor(minY);
       int maxBlockY = (int)Math.floor(maxY);
       int minZ = (int)Math.floor(playerBox.getMinZ());
       int maxZ = (int)Math.floor(playerBox.getMaxZ());
-      for (int x = minX; x <= maxX; x++) {
-         for (int y = minBlockY; y <= maxBlockY; y++) {
-            for (int z = minZ; z <= maxZ; z++) {
-               if (!playerBox.overlaps(new BoundingBox(x, y, z, x + 1, y + 1, z + 1))) {
+      for (int blockX = minX; blockX <= maxX; blockX++) {
+         for (int blockY = minBlockY; blockY <= maxBlockY; blockY++) {
+            for (int blockZ = minZ; blockZ <= maxZ; blockZ++) {
+               if (!playerBox.overlaps(new BoundingBox(blockX, blockY, blockZ, blockX + 1, blockY + 1, blockZ + 1))) {
                   continue;
                }
 
-               Block block = world.getBlockAt(x, y, z);
+               Block block = world.getBlockAt(blockX, blockY, blockZ);
                Material material = block.getType();
-               if (material.isAir() || this.isSoftPassable(material)) {
+               if (material.isAir() || isSoftPassable(material)) {
                   continue;
                }
 
@@ -102,7 +102,7 @@ public class PhaseCheck extends BaseCheck {
                   return material.name();
                }
 
-               if (CollisionPredictor.overlapsShiftedAny(playerBox, block.getCollisionShape().getBoundingBoxes(), x, y, z)) {
+               if (CollisionPredictor.overlapsShiftedAny(playerBox, block.getCollisionShape().getBoundingBoxes(), blockX, blockY, blockZ)) {
                   return material.name();
                }
             }
@@ -112,7 +112,7 @@ public class PhaseCheck extends BaseCheck {
       return null;
    }
 
-   private boolean isSoftPassable(Material material) {
+   private static boolean isSoftPassable(Material material) {
       return material == Material.WATER
          || material == Material.LAVA
          || material == Material.COBWEB

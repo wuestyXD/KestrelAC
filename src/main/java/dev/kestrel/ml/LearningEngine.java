@@ -207,8 +207,9 @@ public class LearningEngine {
       this.realCheatCount = this.store.cheatCount();
       this.realLegitCount = this.store.legitCount();
       boolean baseline = this.baselineActive();
-      double cheatTotal = realCheat + (baseline ? (double)BASELINE_WEIGHT : 0.0);
-      double legitTotal = realLegit + (baseline ? (double)BASELINE_WEIGHT : 0.0);
+      double baselineWeight = baseline ? baselineWeight(this.realCheatCount, this.realLegitCount) : 0.0;
+      double cheatTotal = realCheat + baselineWeight;
+      double legitTotal = realLegit + baselineWeight;
       this.cheatCount = (int)Math.round(cheatTotal);
       this.legitCount = (int)Math.round(legitTotal);
       if (cheatTotal <= 0.0 || legitTotal <= 0.0) {
@@ -221,11 +222,11 @@ public class LearningEngine {
          double cSq = cheatSq[i];
          double lSum = legitSum[i];
          double lSq = legitSq[i];
-         if (baseline) {
-            cSum += BASELINE_CHEAT_MEAN[i] * (double)BASELINE_WEIGHT;
-            cSq += (BASELINE_CHEAT_VARIANCE[i] + BASELINE_CHEAT_MEAN[i] * BASELINE_CHEAT_MEAN[i]) * (double)BASELINE_WEIGHT;
-            lSum += BASELINE_LEGIT_MEAN[i] * (double)BASELINE_WEIGHT;
-            lSq += (BASELINE_LEGIT_VARIANCE[i] + BASELINE_LEGIT_MEAN[i] * BASELINE_LEGIT_MEAN[i]) * (double)BASELINE_WEIGHT;
+         if (baselineWeight > 0.0) {
+            cSum += BASELINE_CHEAT_MEAN[i] * baselineWeight;
+            cSq += (BASELINE_CHEAT_VARIANCE[i] + BASELINE_CHEAT_MEAN[i] * BASELINE_CHEAT_MEAN[i]) * baselineWeight;
+            lSum += BASELINE_LEGIT_MEAN[i] * baselineWeight;
+            lSq += (BASELINE_LEGIT_VARIANCE[i] + BASELINE_LEGIT_MEAN[i] * BASELINE_LEGIT_MEAN[i]) * baselineWeight;
          }
 
          this.cheatMean[i] = cSum / cheatTotal;
@@ -235,6 +236,11 @@ public class LearningEngine {
       }
 
       this.trained = true;
+   }
+
+   static double baselineWeight(int realCheatSessions, int realLegitSessions) {
+      int smaller = Math.max(0, Math.min(realCheatSessions, realLegitSessions));
+      return (double)BASELINE_WEIGHT / (1.0 + (double)smaller / 5.0);
    }
 
    private double gaussianLogLikelihood(double value, double mean, double variance) {

@@ -46,10 +46,14 @@ public abstract class BaseCheck {
 
          data.addViolation(this.checkName, weight);
          double vl = data.getViolationLevel(this.checkName);
-         if (((int)Math.floor(vl)) % 5 == 0) {
+         if (((int)Math.floor(vl)) % 5 == 0 && data.tryStartPrediction()) {
             this.plugin.getServer().getScheduler().runTaskAsynchronously(this.plugin, () -> {
-               PredictionResult predx = this.plugin.getCombatEngine().predict(data);
-               data.setLastPrediction(predx);
+               try {
+                  PredictionResult predx = this.plugin.getCombatEngine().predict(data);
+                  data.setLastPrediction(predx);
+               } finally {
+                  data.finishPrediction();
+               }
             });
          }
 
