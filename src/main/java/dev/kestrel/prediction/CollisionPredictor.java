@@ -143,6 +143,20 @@ public final class CollisionPredictor {
       return false;
    }
 
+   public static boolean overlapsShiftedAny(BoundingBox playerBox, Iterable<BoundingBox> localBoxes, int blockX, int blockY, int blockZ) {
+      if (playerBox == null || localBoxes == null) {
+         return false;
+      }
+
+      for (BoundingBox box : localBoxes) {
+         if (box != null && playerBox.overlaps(box.clone().shift(blockX, blockY, blockZ))) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
    public static boolean overlapsAny(BoundingBox playerBox, Iterable<BoundingBox> boxes) {
       if (playerBox == null || boxes == null) {
          return false;

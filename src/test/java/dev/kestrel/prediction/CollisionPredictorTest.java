@@ -39,4 +39,12 @@ class CollisionPredictorTest {
       assertTrue(CollisionPredictor.overlapsAny(player, List.of(new BoundingBox(0, 65, 0, 1, 66, 1))));
       assertFalse(CollisionPredictor.overlapsAny(player, List.of(new BoundingBox(0, 63, 0, 1, 63.9, 1))));
    }
+
+   @Test
+   void shiftsLocalBlockBoxesBeforeOverlapCheck() {
+      BoundingBox player = new BoundingBox(10.2, 64.0, 10.2, 10.8, 65.8, 10.8);
+      List<BoundingBox> local = List.of(new BoundingBox(0, 0, 0, 1, 1, 1));
+      assertTrue(CollisionPredictor.overlapsShiftedAny(player, local, 10, 64, 10));
+      assertFalse(CollisionPredictor.overlapsShiftedAny(player, local, 2, 64, 10));
+   }
 }

@@ -143,6 +143,7 @@ public final class AntiEspManager implements Listener {
    public void onBlockPlace(BlockPlaceEvent event) {
       if (this.plugin.getKestrelConfig().isAntiEspEnabled()) {
          this.addIndexed(event.getBlockPlaced());
+         this.indexVersion++;
       }
    }
 
@@ -166,6 +167,7 @@ public final class AntiEspManager implements Listener {
    @EventHandler
    public void onBlockBreak(BlockBreakEvent event) {
       this.removeIndexed(event.getBlock());
+      this.indexVersion++;
    }
 
    @EventHandler
@@ -173,6 +175,8 @@ public final class AntiEspManager implements Listener {
       for (Block block : event.blockList()) {
          this.removeIndexed(block);
       }
+
+      this.indexVersion++;
    }
 
    @EventHandler
@@ -180,11 +184,14 @@ public final class AntiEspManager implements Listener {
       for (Block block : event.blockList()) {
          this.removeIndexed(block);
       }
+
+      this.indexVersion++;
    }
 
    @EventHandler
    public void onEntityChangeBlock(EntityChangeBlockEvent event) {
       if (this.plugin.getKestrelConfig().isAntiEspEnabled()) {
+         this.indexVersion++;
          this.scheduleContainerRefresh(event.getBlock().getLocation());
       }
    }
@@ -195,6 +202,7 @@ public final class AntiEspManager implements Listener {
          return;
       }
 
+      this.indexVersion++;
       for (Block block : event.getBlocks()) {
          this.scheduleContainerRefresh(block.getLocation());
          this.scheduleContainerRefresh(block.getRelative(event.getDirection()).getLocation());
@@ -207,6 +215,7 @@ public final class AntiEspManager implements Listener {
          return;
       }
 
+      this.indexVersion++;
       for (Block block : event.getBlocks()) {
          this.scheduleContainerRefresh(block.getLocation());
          this.scheduleContainerRefresh(block.getRelative(event.getDirection()).getLocation());

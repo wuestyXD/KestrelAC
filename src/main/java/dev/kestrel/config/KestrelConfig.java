@@ -41,6 +41,7 @@ public class KestrelConfig {
       File punishmentsFile = new File(folder, "punishments.yml");
       boolean hadChecksFile = checksFile.exists();
       int legacyConfigVersion = ConfigMerger.readConfigVersion(configFile);
+      int legacyChecksVersion = ConfigMerger.readChecksVersion(checksFile);
 
       YamlConfiguration defaultConfig = this.loadDefaults("config.yml");
       YamlConfiguration defaultChecks = this.loadDefaults("checks.yml");
@@ -48,7 +49,7 @@ public class KestrelConfig {
       YamlConfiguration defaultPunishments = this.loadDefaults("punishments.yml");
 
       this.cfg = this.loadUser("config.yml", configFile, defaultConfig);
-      if (legacyConfigVersion < 8) {
+      if (legacyConfigVersion < 9) {
          this.cfg.set("anticheat.config-version", legacyConfigVersion);
       }
 
@@ -57,7 +58,7 @@ public class KestrelConfig {
       this.punishments = this.loadUser("punishments.yml", punishmentsFile, defaultPunishments);
 
       boolean configChanged = false;
-      boolean checksChanged = false;
+      boolean checksChanged = ConfigMerger.migrateChecksConfig(this.checks, legacyChecksVersion);
       if (this.cfg.isConfigurationSection("anticheat.checks")) {
          ConfigurationSection legacyChecks = this.cfg.getConfigurationSection("anticheat.checks");
          ConfigurationSection target = this.checks.getConfigurationSection("checks");
@@ -327,8 +328,12 @@ public class KestrelConfig {
          configChanged = true;
       }
 
-      if (configVersion < 8) {
-         this.cfg.set("anticheat.config-version", 8);
+      if (configVersion < 9) {
+         if (this.cfg.getInt("anticheat.anti-esp.max-distance", 0) == 0) {
+            this.cfg.set("anticheat.anti-esp.max-distance", 64);
+         }
+
+         this.cfg.set("anticheat.config-version", 9);
          configChanged = true;
       }
 
@@ -419,7 +424,7 @@ public class KestrelConfig {
    }
 
    public boolean isAutoTrainLegit() {
-      return this.algorithms.getBoolean("engine.auto-train-legit", false);
+      return this.algorithms.getBoolean("engine.auto-train-legit", true);
    }
 
    public String getAnticheatMode() {
@@ -727,6 +732,10 @@ public class KestrelConfig {
 
    public double getMinScaffoldRatio() {
       return this.checks.getDouble("checks.scaffold.min-scaffold-ratio", 0.8);
+   }
+
+   public double getScaffoldMaxAngle() {
+      return Math.max(10.0, Math.min(120.0, this.checks.getDouble("checks.scaffold.max-angle", 45.0)));
    }
 
    public double getInventoryMoveMinSpeed() {

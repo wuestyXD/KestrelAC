@@ -1,5 +1,6 @@
 package dev.kestrel.ml;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
@@ -40,5 +41,14 @@ class CombatEngineTest {
       CombatEngine.ensureParentDirectory(model);
 
       assertTrue(model.getParentFile().isDirectory());
+   }
+
+   @Test
+   void trustRequiresBothClassesAndFlushedSamples() {
+      assertFalse(CombatEngine.isTrustworthy(30, 30, 0));
+      assertFalse(CombatEngine.isTrustworthy(16, 16, 16));
+      assertFalse(CombatEngine.isTrustworthy(29, 15, 14));
+      assertTrue(CombatEngine.isTrustworthy(30, 15, 15));
+      assertTrue(CombatEngine.isTrustworthy(40, 20, 20));
    }
 }

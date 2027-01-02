@@ -119,4 +119,29 @@ public final class ConfigMerger {
          return 1;
       }
    }
+
+   public static int readChecksVersion(File file) {
+      if (file == null || !file.isFile()) {
+         return 2;
+      }
+
+      try {
+         YamlConfiguration raw = new YamlConfiguration();
+         raw.options().parseComments(true);
+         raw.load(file);
+         return raw.getInt("config-version", 1);
+      } catch (Exception exception) {
+         return 1;
+      }
+   }
+
+   public static boolean migrateChecksConfig(ConfigurationSection root, int legacyVersion) {
+      if (legacyVersion >= 2) {
+         return false;
+      }
+
+      root.set("checks.autoarmor.enabled", false);
+      root.set("config-version", 2);
+      return true;
+   }
 }

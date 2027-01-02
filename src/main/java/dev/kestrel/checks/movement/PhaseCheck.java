@@ -83,7 +83,15 @@ public class PhaseCheck extends BaseCheck {
                   continue;
                }
 
-               if (CollisionPredictor.overlapsAny(playerBox, block.getCollisionShape().getBoundingBoxes())) {
+               if (!playerBox.overlaps(new BoundingBox(x, y, z, x + 1, y + 1, z + 1))) {
+                  continue;
+               }
+
+               if (material.isOccluding()) {
+                  return material.name();
+               }
+
+               if (CollisionPredictor.overlapsShiftedAny(playerBox, block.getCollisionShape().getBoundingBoxes(), x, y, z)) {
                   return material.name();
                }
             }

@@ -21,13 +21,19 @@
 ### Review fixes
 - Fixed legacy config migration order: `checks.yml` is no longer pre-created before `KestrelConfig`, and old config versions are read before defaults are merged so versioned migrations actually run.
 - Added migration tests for copying old `anticheat.checks` values into fresh and existing `checks.yml` and for reading legacy config versions.
-- Scaffold detection is back to flagging fast underfoot placement when not looking steeply down (`pitch < 55`), with the test updated.
+- Scaffold now flags fast underfoot placement only when the look direction is far from the clicked block (`max-angle`, default 45 degrees), covering spoofed placements without flagging normal bridging by pitch alone.
 - KillAura rotation snap and multi-target burst checks are switchable and disabled by default (`snap-enabled`, `multi-target-enabled`).
 - AutoArmor is disabled by default and uses a short change window to catch staged armor swaps; checks.yml comments now match.
 - FastPlace counts real `BlockPlaceEvent` placements; FastBreak ignores creative and spectator players.
 - Anti-ESP default container distance is 64 blocks instead of unlimited.
 - CombatEngine feature extraction is synchronized and `lastPrediction` is volatile; code fallback defaults were aligned with checks.yml values.
 - Removed the duplicate unused AntiKnockbackCheck from PacketManager.
+- Fixed Phase block collision boxes missing the block coordinate shift; added a regression test for shifted boxes.
+- Added config migrations for checks version 2 (disable AutoArmor for old configs), config version 9 (64 block anti-ESP distance for old zero values), and preserved the real-session auto-train default.
+- CombatEngine trust now requires processed samples from both classes; model format version 4 persists both counts and has a unit test.
+- Anti-ESP increments its view cache version on wall placements, breaks, explosions, entity changes and pistons.
+- PacketManager uses PacketValidator instead of duplicate local bounds/rotation checks.
+- models keep auto-train-legit enabled by default again so real legit sessions can accumulate.
 
 ### Checks
 - AntiKnockback now has configurable check delay, max ping, required streak and streak reset time; high-ping victims are skipped and old streaks expire.
@@ -36,7 +42,6 @@
 ### Learning
 - The baseline priors no longer make the learning model trusted on their own. Real labeled sessions are required before predictions are used.
 - The neural model also requires real samples before it is shown as trusted; synthetic pretraining was removed and the saved model stores the real sample count.
-- `auto-train-legit` is disabled by default to avoid skewing the legit class on new installs.
 
 ### Protocol
 - BadPackets also flags negative attack entity ids.

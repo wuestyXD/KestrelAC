@@ -99,4 +99,19 @@ class ConfigMergerTest {
       current.save(legacy);
       assertEquals(8, ConfigMerger.readConfigVersion(legacy));
    }
+
+   @Test
+   void migratesChecksVersionTwoDefaults(@TempDir Path dir) throws Exception {
+      File missing = new File(dir.toFile(), "checks.yml");
+      assertEquals(2, ConfigMerger.readChecksVersion(missing));
+      File legacy = new File(dir.toFile(), "checks.yml");
+      yaml("config-version: 1\nchecks:\n  autoarmor:\n    enabled: true\n").save(legacy);
+      assertEquals(1, ConfigMerger.readChecksVersion(legacy));
+
+      YamlConfiguration root = yaml("config-version: 1\nchecks:\n  autoarmor:\n    enabled: true\n");
+      assertTrue(ConfigMerger.migrateChecksConfig(root, 1));
+      assertFalse(root.getBoolean("checks.autoarmor.enabled"));
+      assertEquals(2, root.getInt("config-version"));
+      assertFalse(ConfigMerger.migrateChecksConfig(root, 2));
+   }
 }

@@ -125,11 +125,10 @@ public class PacketManager {
                PacketManager.this.warnParse("movement", parseError);
                return;
             }
-            boolean invalidPosition = hasPos && !isValidPosition(x, y, z);
-            boolean invalidRotation = hasRot && !isValidRotation(yaw, pitch);
+            boolean invalid = dev.kestrel.utils.PacketValidator.movementViolation(x, y, z, yaw, pitch) != null;
             long now = System.currentTimeMillis();
             ActionQueue<RawAction> queue = PacketManager.this.queue(player.getUniqueId());
-            if (invalidPosition || invalidRotation) {
+            if (invalid) {
                queue.offer(new InvalidMoveAction(hasPos ? x : 0.0, hasPos ? y : 0.0, hasPos ? z : 0.0, hasRot ? yaw : 0.0F, hasRot ? pitch : 0.0F));
                return;
             }
@@ -388,19 +387,6 @@ public class PacketManager {
       if (this.plugin.getKestrelConfig().isDebug()) {
          this.plugin.getLogger().warning("[Packets] Failed to read " + packet + ": " + error);
       }
-   }
-
-   private static boolean isValidPosition(double x, double y, double z) {
-      return Double.isFinite(x)
-         && Double.isFinite(y)
-         && Double.isFinite(z)
-         && Math.abs(x) <= 3.0E7
-         && Math.abs(z) <= 3.0E7
-         && Math.abs(y) <= 2.0E7;
-   }
-
-   private static boolean isValidRotation(float yaw, float pitch) {
-      return Float.isFinite(yaw) && Float.isFinite(pitch) && pitch >= -90.01F && pitch <= 90.01F;
    }
 
    private static String resolveAttackPacketName() {
