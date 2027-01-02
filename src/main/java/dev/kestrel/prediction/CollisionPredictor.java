@@ -143,6 +143,72 @@ public final class CollisionPredictor {
       return false;
    }
 
+   public static double clampVerticalMove(Location from, double dy) {
+      if (from == null || from.getWorld() == null || dy == 0.0) {
+         return dy;
+      }
+
+      World world = from.getWorld();
+      double half = PLAYER_HALF_WIDTH;
+      double x = from.getX();
+      double z = from.getZ();
+      double minX = floor(x - half);
+      double maxX = floor(x + half);
+      double minZ = floor(z - half);
+      double maxZ = floor(z + half);
+      double startY = dy < 0.0 ? from.getY() + dy : from.getY();
+      double endY = dy < 0.0 ? from.getY() : from.getY() + PLAYER_HEIGHT + dy;
+      int minY = floor(startY) - 1;
+      int maxY = floor(endY) + 1;
+      java.util.List<BoundingBox> boxes = new java.util.ArrayList<>();
+      for (int bx = (int)minX; bx <= (int)maxX; bx++) {
+         for (int bz = (int)minZ; bz <= (int)maxZ; bz++) {
+            for (int by = minY; by <= maxY; by++) {
+               Block block = world.getBlockAt(bx, by, bz);
+               if (block.getType().isAir()) {
+                  continue;
+               }
+
+               for (BoundingBox local : block.getCollisionShape().getBoundingBoxes()) {
+                  boxes.add(local.clone().shift(bx, by, bz));
+               }
+            }
+         }
+      }
+
+      return clampVertical(from.getY(), half, PLAYER_HEIGHT, x, z, dy, boxes);
+   }
+
+   public static double clampVertical(
+      double feetY, double halfWidth, double height, double x, double z, double dy, Iterable<BoundingBox> boxes
+   ) {
+      if (dy == 0.0 || boxes == null) {
+         return dy;
+      }
+
+      double allowed = dy;
+      double minX = x - halfWidth;
+      double maxX = x + halfWidth;
+      double minZ = z - halfWidth;
+      double maxZ = z + halfWidth;
+      double head = feetY + height;
+      for (BoundingBox box : boxes) {
+         if (box == null || box.getMaxX() <= minX || box.getMinX() >= maxX || box.getMaxZ() <= minZ || box.getMinZ() >= maxZ) {
+            continue;
+         }
+
+         if (dy < 0.0) {
+            if (box.getMaxY() <= feetY + 0.001 && box.getMaxY() >= feetY + dy - 0.001) {
+               allowed = Math.max(allowed, box.getMaxY() - feetY);
+            }
+         } else if (box.getMinY() >= head - 0.001 && box.getMinY() <= head + dy + 0.001) {
+            allowed = Math.min(allowed, box.getMinY() - head);
+         }
+      }
+
+      return allowed;
+   }
+
    public static boolean collidesAlongPath(Location from, Location to) {
       if (from == null || to == null || from.getWorld() == null || to.getWorld() == null || !from.getWorld().equals(to.getWorld())) {
          return false;

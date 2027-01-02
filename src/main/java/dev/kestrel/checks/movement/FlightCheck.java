@@ -104,6 +104,16 @@ public class FlightCheck extends BaseCheck {
       data.setLastVelY(actualDY);
       double offset = actualDY - predictedDY;
       double threshold = this.plugin.getKestrelConfig().getFlightOffsetThreshold();
+      if (offset > threshold) {
+         double collisionAdjusted = actualDY - CollisionPredictor.clampVerticalMove(from, predictedDY);
+         if (collisionAdjusted <= threshold) {
+            data.setFlightOffsetStreak(0);
+            return;
+         }
+
+         offset = collisionAdjusted;
+      }
+
       if (offset <= threshold) {
          data.setFlightOffsetStreak(0);
          return;

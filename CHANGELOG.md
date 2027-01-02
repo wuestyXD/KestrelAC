@@ -14,6 +14,9 @@
 - Cave visibility queues refresh after 2.5 blocks of eye movement, about 10 degrees of rotation or 5 seconds instead of every 1.5 blocks, 5 degrees or 1 second.
 - Anti-ESP caches per-viewer eye state and an index version, skipping container occlusion scans while the viewer and container index have not changed.
 
+### Physics
+- Flight prediction now clamps the expected vertical move against block collision shapes when an offset looks suspicious, so slabs, ceilings and partial blocks do not require flagging to get collision compensation.
+
 ### Checks
 - AntiKnockback now has configurable check delay, max ping, required streak and streak reset time; high-ping victims are skipped and old streaks expire.
 - Violation tracking moved to a synchronized ledger with isolated snapshots and clamped decay totals.
