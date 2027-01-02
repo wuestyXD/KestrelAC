@@ -2,7 +2,6 @@ package dev.kestrel.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import be.seeseemelk.mockbukkit.MockBukkit;
 import be.seeseemelk.mockbukkit.ServerMock;
@@ -11,7 +10,6 @@ import dev.kestrel.network.AntiEspManager;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
-import org.bukkit.block.Block;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
