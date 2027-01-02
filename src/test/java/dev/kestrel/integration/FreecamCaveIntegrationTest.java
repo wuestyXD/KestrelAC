@@ -1,5 +1,6 @@
 package dev.kestrel.integration;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import be.seeseemelk.mockbukkit.MockBukkit;
@@ -124,6 +125,29 @@ class FreecamCaveIntegrationTest {
    @AfterEach
    void tearDown() {
       MockBukkit.unmock();
+   }
+
+   @Test
+   void disablingRestoresVisibleBlocksAndClearsQueuesForReenable() throws Exception {
+      this.tick(40);
+      int hidden = this.manager.hiddenBlockCount();
+      assertTrue(hidden > 0);
+
+      File configFile = new File(this.plugin.getDataFolder(), "config.yml");
+      YamlConfiguration yaml = YamlConfiguration.loadConfiguration(configFile);
+      yaml.set("anticheat.anti-esp.hide-caves", false);
+      yaml.save(configFile);
+      this.plugin.getKestrelConfig().reload();
+      this.tick(5);
+      assertEquals(0, this.manager.hiddenBlockCount());
+      assertEquals(0, this.manager.queuedBlockCount());
+      assertEquals(0, this.manager.pendingOcclusionChangeCount());
+
+      yaml.set("anticheat.anti-esp.hide-caves", true);
+      yaml.save(configFile);
+      this.plugin.getKestrelConfig().reload();
+      this.tick(40);
+      assertTrue(this.manager.hiddenBlockCount() > 0);
    }
 
    @Test

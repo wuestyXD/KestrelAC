@@ -5,8 +5,10 @@ import dev.kestrel.ml.CombatEngine;
 import dev.kestrel.ml.LearningBalance;
 import dev.kestrel.ml.LearningEngine;
 import dev.kestrel.ml.SessionFeatures;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -103,19 +105,57 @@ public class PlayerDataManager implements Listener {
       });
    }
 
-   private void invalidateSnapshotChunk(World world, int chunkX, int chunkZ) {
-      if (world == null) {
+   private void invalidateSnapshotNear(Location location) {
+      if (location == null || location.getWorld() == null) {
          return;
       }
 
-      for (Player player : world.getPlayers()) {
-         Location location = player.getLocation();
-         int playerChunkX = location.getBlockX() >> 4;
-         int playerChunkZ = location.getBlockZ() >> 4;
-         if (Math.abs(playerChunkX - chunkX) <= 1 && Math.abs(playerChunkZ - chunkZ) <= 1) {
+      double radiusSq = 9.0;
+      for (Player player : location.getWorld().getPlayers()) {
+         if (player.getLocation().distanceSquared(location) <= radiusSq) {
             this.invalidateSnapshot(player);
          }
       }
+   }
+
+   private void invalidateSnapshotBlock(Block block) {
+      if (block == null || block.getWorld() == null) {
+         return;
+      }
+
+      double blockX = block.getX() + 0.5;
+      double blockY = block.getY() + 0.5;
+      double blockZ = block.getZ() + 0.5;
+      for (Player player : block.getWorld().getPlayers()) {
+         Location location = player.getLocation();
+         double dx = location.getX() - blockX;
+         double dy = location.getY() - blockY;
+         double dz = location.getZ() - blockZ;
+         if (dx * dx + dy * dy + dz * dz <= 9.0) {
+            this.invalidateSnapshot(player);
+         }
+      }
+   }
+
+   private void invalidateSnapshotBlocks(World world, List<Block> blocks) {
+      if (blocks.isEmpty()) {
+         return;
+      }
+
+      if (blocks.size() <= 16) {
+         for (Block block : blocks) {
+            this.invalidateSnapshotBlock(block);
+         }
+
+         return;
+      }
+
+      Set<Long> chunks = new HashSet<>();
+      for (Block block : blocks) {
+         addBlockChunk(chunks, block);
+      }
+
+      this.invalidateSnapshotChunks(world, chunks);
    }
 
    private void invalidateSnapshotChunks(World world, Set<Long> changedChunks) {
@@ -162,49 +202,36 @@ public class PlayerDataManager implements Listener {
 
    @EventHandler
    public void onBlockPlace(BlockPlaceEvent event) {
-      Block block = event.getBlockPlaced();
-      this.invalidateSnapshotChunk(block.getWorld(), block.getX() >> 4, block.getZ() >> 4);
+      this.invalidateSnapshotBlock(event.getBlockPlaced());
    }
 
    @EventHandler
    public void onBlockBreak(BlockBreakEvent event) {
-      Block block = event.getBlock();
-      this.invalidateSnapshotChunk(block.getWorld(), block.getX() >> 4, block.getZ() >> 4);
+      this.invalidateSnapshotBlock(event.getBlock());
    }
 
    @EventHandler
    public void onBlockExplode(BlockExplodeEvent event) {
-      Set<Long> chunks = new HashSet<>();
-      for (Block block : event.blockList()) {
-         addBlockChunk(chunks, block);
+      List<Block> blocks = new ArrayList<>(event.blockList());
+      if (blocks.isEmpty()) {
+         this.invalidateSnapshotBlock(event.getBlock());
+      } else {
+         this.invalidateSnapshotBlocks(event.getBlock().getWorld(), blocks);
       }
-
-      if (chunks.isEmpty()) {
-         addBlockChunk(chunks, event.getBlock());
-      }
-
-      this.invalidateSnapshotChunks(event.getBlock().getWorld(), chunks);
    }
 
    @EventHandler
    public void onEntityExplode(EntityExplodeEvent event) {
-      Set<Long> chunks = new HashSet<>();
-      for (Block block : event.blockList()) {
-         addBlockChunk(chunks, block);
+      if (!event.blockList().isEmpty()) {
+         this.invalidateSnapshotBlocks(event.getLocation().getWorld(), new ArrayList<>(event.blockList()));
+      } else if (event.getLocation().getWorld() != null) {
+         this.invalidateSnapshotNear(event.getLocation());
       }
-
-      World world = event.getLocation().getWorld();
-      if (chunks.isEmpty() && world != null) {
-         chunks.add(chunkKey(event.getLocation().getBlockX() >> 4, event.getLocation().getBlockZ() >> 4));
-      }
-
-      this.invalidateSnapshotChunks(world, chunks);
    }
 
    @EventHandler
    public void onEntityChangeBlock(EntityChangeBlockEvent event) {
-      Block block = event.getBlock();
-      this.invalidateSnapshotChunk(block.getWorld(), block.getX() >> 4, block.getZ() >> 4);
+      this.invalidateSnapshotBlock(event.getBlock());
    }
 
    @EventHandler
@@ -222,66 +249,59 @@ public class PlayerDataManager implements Listener {
          return;
       }
 
-      Set<Long> chunks = new HashSet<>();
-      addBlockChunk(chunks, piston);
+      List<Block> blocks = new ArrayList<>();
+      blocks.add(piston);
       for (Block block : moved) {
-         addBlockChunk(chunks, block);
-         addBlockChunk(chunks, block.getRelative(direction));
+         blocks.add(block);
+         blocks.add(block.getRelative(direction));
       }
 
-      this.invalidateSnapshotChunks(piston.getWorld(), chunks);
+      this.invalidateSnapshotBlocks(piston.getWorld(), blocks);
    }
 
    @EventHandler
    public void onBlockFromTo(BlockFromToEvent event) {
-      Block target = event.getToBlock();
-      this.invalidateSnapshotChunk(target.getWorld(), target.getX() >> 4, target.getZ() >> 4);
+      this.invalidateSnapshotBlock(event.getToBlock());
    }
 
    @EventHandler
    public void onBlockSpread(BlockSpreadEvent event) {
-      Block block = event.getBlock();
-      this.invalidateSnapshotChunk(block.getWorld(), block.getX() >> 4, block.getZ() >> 4);
+      this.invalidateSnapshotBlock(event.getBlock());
    }
 
    @EventHandler
    public void onBlockGrow(BlockGrowEvent event) {
-      Block block = event.getBlock();
-      this.invalidateSnapshotChunk(block.getWorld(), block.getX() >> 4, block.getZ() >> 4);
+      this.invalidateSnapshotBlock(event.getBlock());
    }
 
    @EventHandler
    public void onBlockForm(BlockFormEvent event) {
-      Block block = event.getBlock();
-      this.invalidateSnapshotChunk(block.getWorld(), block.getX() >> 4, block.getZ() >> 4);
+      this.invalidateSnapshotBlock(event.getBlock());
    }
 
    @EventHandler
    public void onBlockFade(BlockFadeEvent event) {
-      Block block = event.getBlock();
-      this.invalidateSnapshotChunk(block.getWorld(), block.getX() >> 4, block.getZ() >> 4);
+      this.invalidateSnapshotBlock(event.getBlock());
    }
 
    @EventHandler
    public void onBucketEmpty(PlayerBucketEmptyEvent event) {
-      Block block = event.getBlock();
-      this.invalidateSnapshotChunk(block.getWorld(), block.getX() >> 4, block.getZ() >> 4);
+      this.invalidateSnapshotBlock(event.getBlock());
    }
 
    @EventHandler
    public void onBucketFill(PlayerBucketFillEvent event) {
-      Block block = event.getBlock();
-      this.invalidateSnapshotChunk(block.getWorld(), block.getX() >> 4, block.getZ() >> 4);
+      this.invalidateSnapshotBlock(event.getBlock());
    }
 
    @EventHandler
    public void onStructureGrow(StructureGrowEvent event) {
-      Set<Long> chunks = new HashSet<>();
+      List<Block> blocks = new ArrayList<>();
       for (BlockState state : event.getBlocks()) {
-         addBlockChunk(chunks, state.getBlock());
+         blocks.add(state.getBlock());
       }
 
-      this.invalidateSnapshotChunks(event.getWorld(), chunks);
+      this.invalidateSnapshotBlocks(event.getWorld(), blocks);
    }
 
    private boolean canAutoTrainLegit() {

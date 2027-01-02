@@ -2,6 +2,7 @@ package dev.kestrel.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import be.seeseemelk.mockbukkit.MockBukkit;
 import be.seeseemelk.mockbukkit.ServerMock;
@@ -109,6 +110,33 @@ class AntiEspIntegrationTest {
       this.tick(5);
       assertEquals(0, this.manager.pendingBlockChangeCount());
       assertEquals(0, this.manager.pendingInvalidationCount());
+   }
+
+   @Test
+   void disablingClearsViewerStateSoReenableHidesWithoutPlayerMovement() throws Exception {
+      this.placeBlock(5, 65, 0, Material.CHEST);
+      this.tick(5);
+      assertEquals(1, this.manager.hiddenBlockCount());
+      assertTrue(this.manager.cachedViewerStateCount() > 0);
+
+      File configFile = new File(this.plugin.getDataFolder(), "config.yml");
+      YamlConfiguration yaml = YamlConfiguration.loadConfiguration(configFile);
+      yaml.set("anticheat.anti-esp.enabled", false);
+      yaml.save(configFile);
+      this.plugin.getKestrelConfig().reload();
+      this.tick(5);
+      assertEquals(0, this.manager.hiddenBlockCount());
+      assertEquals(0, this.manager.cachedViewerStateCount());
+      assertEquals(0, this.manager.pendingInvalidationCount());
+
+      yaml.set("anticheat.anti-esp.enabled", true);
+      yaml.save(configFile);
+      this.plugin.getKestrelConfig().reload();
+      this.tick(5);
+      assertEquals(0, this.manager.cachedViewerStateCount());
+      this.placeBlock(5, 65, 0, Material.CHEST);
+      this.tick(5);
+      assertEquals(1, this.manager.hiddenBlockCount());
    }
 
    @Test

@@ -47,6 +47,7 @@ public final class AntiEspManager implements Listener {
    private final Map<UUID, Set<BlockLocation>> pendingBlockChanges = new HashMap<>();
    private final Map<UUID, CachedViewerContainers> viewerContainersCache = new ConcurrentHashMap<>();
    private long containerVersion = 0L;
+   private boolean disabledReset = false;
    private volatile Material replacement;
    private volatile BlockData replacementData;
    private volatile boolean hideChests;
@@ -501,12 +502,36 @@ public final class AntiEspManager implements Listener {
       }
 
       if (!this.plugin.getKestrelConfig().isAntiEspEnabled()) {
-         this.pendingBlockChanges.clear();
-         if (!this.hidden.isEmpty()) {
-            this.restoreAll();
+         if (!this.disabledReset) {
+            if (!this.hidden.isEmpty()) {
+               this.restoreAll();
+            }
+
+            this.containersByWorld.clear();
+            this.viewerStates.clear();
+            this.pendingInvalidation.clear();
+            this.lastForcedRefresh.clear();
+            this.lastResend.clear();
+            this.lastViewerChunk.clear();
+            this.pendingBlockChanges.clear();
+            this.viewerContainersCache.clear();
+            this.disabledReset = true;
          }
 
          return;
+      }
+
+      if (this.disabledReset) {
+         this.containersByWorld.clear();
+         this.viewerStates.clear();
+         this.pendingInvalidation.clear();
+         this.lastForcedRefresh.clear();
+         this.lastResend.clear();
+         this.lastViewerChunk.clear();
+         this.pendingBlockChanges.clear();
+         this.viewerContainersCache.clear();
+         this.indexLoadedChunks();
+         this.disabledReset = false;
       }
 
       this.processPendingBlockChanges();
@@ -688,6 +713,10 @@ public final class AntiEspManager implements Listener {
             viewer.sendBlockChange(block.getLocation(), block.getBlockData());
          }
       }
+   }
+
+   public int cachedViewerStateCount() {
+      return this.viewerStates.size();
    }
 
    public int pendingInvalidationCount() {

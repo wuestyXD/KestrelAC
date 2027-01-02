@@ -19,6 +19,7 @@
 - Cave and container visibility updates triggered by TNT/creeper explosions, falling blocks, pistons, buckets, liquids, growth, structure growth and ice/snow changes.
 
 ### Anti-ESP and freecam caves
+- Disabling Anti-ESP or cave hiding restores visible blocks and clears viewer caches, eye state, pending queues and in-flight scans, so re-enabling after a reload recomputes visibility even for stationary players.
 - Anti-ESP caches per-viewer state and queues block changes for the next update tick, coalescing building bursts into one geometry pass. A viewer is invalidated only when a changed block intersects a sight segment from the eye to the container center or any box corner sample used by `OcclusionUtil`. A conservative cone/sphere prefilter skips unrelated containers and nearby container boxes are cached per viewer until the container index, mode, distance or viewer position changes. Inventory container changes and chunk loads use targeted invalidation; forced refresh is throttled to once per second per viewer.
 - Cave visibility queues track membership alongside ordering, clean both on chunk unload, prune and chunk rescans, and never clear unrelated viewers' progress.
 - Newly scanned cave candidates are enqueued immediately for nearby viewers instead of waiting for the current queue to drain.
@@ -35,10 +36,10 @@
 
 ### Config and tests
 - Config is split into `config.yml`, `checks.yml`, `algorithms.yml` and `punishments.yml`; missing keys are restored with comments, broken YAML is backed up, and legacy `anticheat.checks` values migrate into `checks.yml`.
-- Versioned migrations cover config versions up to 10, checks version 2 and algorithms version 6; legacy version readers preserve old values before defaults are merged.
+- Versioned migrations cover config versions up to 11, checks version 2 and algorithms version 6; legacy version readers preserve old values before defaults are merged.
 - Tests cover Phase hitbox collision shapes, cave queue cleanup and refresh throttling, exact sightline geometry, baseline decay, class-prior balance, learning balance, config migrations/validation, collision math, prediction trackers, packet validation and scripts.
 - MockBukkit integration tests load the real plugin, dispatch block events through the plugin manager, run scheduler ticks for Anti-ESP, cave scanning, Phase hitbox checks, block snapshot invalidation and async training paths, and verify real listener/queue/visibility behavior. A global cave ray budget test confirms per-tick raycasts stay under the configured total. CI runs the build and tests on `main`, pull requests and `dev/**` branches.
-- Block snapshot cache invalidation batches changed chunks once per event and only visits players in the affected or adjacent chunks; additional listeners cover buckets, liquid flow, growth, fading, block forms and structure growth.
+- Block snapshot invalidation uses an exact 3-block radius for single block, liquid, growth and bucket changes. Only large batches such as explosions and large structure growth fall back to chunk-based invalidation; listeners cover buckets, liquid flow, growth, fading, block forms and structure growth.
 
 ## 3.1.0
 

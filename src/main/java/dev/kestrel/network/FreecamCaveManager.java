@@ -119,6 +119,15 @@ public final class FreecamCaveManager implements Listener {
             this.restoreAll();
          }
 
+         this.candidatesByWorld.clear();
+         this.candidateBoxes.clear();
+         this.viewerQueues.clear();
+         this.viewerChunk.clear();
+         this.viewerEyeState.clear();
+         this.pendingRefills.clear();
+         this.occlusionRefreshes.clear();
+         this.pendingOcclusionChanges.clear();
+         this.pendingFullRefills.clear();
          this.chunkQueue.clear();
          this.queuedChunks.clear();
          this.scanJob = null;

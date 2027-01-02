@@ -8,8 +8,12 @@ import be.seeseemelk.mockbukkit.ServerMock;
 import dev.kestrel.KestrelAC;
 import dev.kestrel.data.PlayerData;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.Block;
+import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockFromToEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,29 +47,43 @@ class BlockSnapshotInvalidationIntegrationTest {
       return field.getLong(data);
    }
 
+   private long takeSnapshot(PlayerData data) throws Exception {
+      data.updateBlockSnapshot(this.player.getLocation());
+      long bucket = this.bucket(data);
+      assertNotEquals(-1L, bucket);
+      return bucket;
+   }
+
    @Test
-   void blockChangeInNearbyOrAdjacentChunkInvalidatesSnapshotButFarChunkDoesNot() throws Exception {
+   void singleChangesUseExactThreeBlockRadiusAndLargeBatchesFallBackToChunks() throws Exception {
       PlayerData data = this.plugin.getPlayerDataManager().get(this.player);
       this.world.getBlockAt(10, 65, 8).setType(Material.STONE);
-      this.world.getBlockAt(40, 65, 8).setType(Material.STONE);
+      this.world.getBlockAt(18, 65, 8).setType(Material.STONE);
+      this.world.getBlockAt(20, 65, 8).setType(Material.STONE);
       this.player.teleport(new Location(this.world, 8.5, 65.0, 8.5));
 
-      data.updateBlockSnapshot(this.player.getLocation());
-      long first = bucket(data);
-      BlockFromToEvent adjacent = new BlockFromToEvent(
-         this.world.getBlockAt(10, 65, 8), this.world.getBlockAt(18, 65, 8)
+      long first = this.takeSnapshot(data);
+      BlockFromToEvent farLiquid = new BlockFromToEvent(
+         this.world.getBlockAt(18, 65, 8), this.world.getBlockAt(18, 65, 9)
       );
-      this.server.getPluginManager().callEvent(adjacent);
-      assertEquals(-1L, bucket(data));
+      this.server.getPluginManager().callEvent(farLiquid);
+      assertEquals(first, this.bucket(data));
 
-      data.updateBlockSnapshot(this.player.getLocation());
-      long second = bucket(data);
-      assertNotEquals(-1L, second);
-      BlockFromToEvent far = new BlockFromToEvent(
-         this.world.getBlockAt(40, 65, 8), this.world.getBlockAt(42, 65, 8)
+      BlockFromToEvent nearLiquid = new BlockFromToEvent(
+         this.world.getBlockAt(9, 65, 8), this.world.getBlockAt(10, 65, 8)
       );
-      this.server.getPluginManager().callEvent(far);
-      assertEquals(second, bucket(data));
-      assertEquals(second, first);
+      this.server.getPluginManager().callEvent(nearLiquid);
+      assertEquals(-1L, this.bucket(data));
+
+      long second = this.takeSnapshot(data);
+      List<Block> explosion = new ArrayList<>();
+      for (int i = 0; i < 17; i++) {
+         explosion.add(this.world.getBlockAt(20 + i % 8, 65, 8 + i / 8));
+      }
+
+      BlockExplodeEvent event = new BlockExplodeEvent(this.world.getBlockAt(20, 65, 8), explosion, 1.0F);
+      this.server.getPluginManager().callEvent(event);
+      assertEquals(-1L, this.bucket(data));
+      assertNotEquals(second, this.bucket(data));
    }
 }
