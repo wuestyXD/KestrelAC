@@ -28,6 +28,14 @@
 - Cave hiding clears visibility queues only for viewers near changed blocks/chunks, so breaking a wall updates hidden blocks behind it without waiting for a global refill.
 - Config version readers no longer hardcode old defaults for missing files; legacy `config.yml` + legacy checks migration now applies version 1 checks migration when `checks.yml` is absent.
 
+### Review fixes 4
+- Freecam cave scanning now enqueues newly scanned chunk candidates directly for nearby viewers, so new caves and new chunks are hidden while older queue entries are still processing.
+- Viewer queues track their queued positions in a set, removing quadratic duplicate checks. Explosion/block batches invalidate affected viewers once per batch instead of once per block.
+- Anti-ESP forced refreshes from block changes are throttled to at most once per second per viewer, so dense building does not trigger a full container recheck every 5 ticks.
+- Anti-ESP chunk invalidation uses horizontal distance and pending per-viewer invalidation.
+- Pending prediction flags are cleared on plugin disable.
+- Added `LearningEngine.baselineWeight` decay test; ML baseline weight drops from 100 to 20 at 20/20 real sessions and below 5 at 100/100.
+
 ### Review fixes 3
 - Freecam cave visibility no longer clears all viewer queues on every scanned chunk. Chunk scan completion leaves queues alone; structural block changes mark affected viewers for a later refill and push currently hidden blocks back to the front of their queue.
 - Fluid flow, block spread, fading, growth and buckets refresh only the block index without invalidating occlusion queues; placement, breaking, explosions, entity changes and pistons use the scoped invalidation.

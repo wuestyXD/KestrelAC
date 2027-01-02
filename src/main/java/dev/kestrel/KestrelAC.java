@@ -169,6 +169,13 @@ public final class KestrelAC extends JavaPlugin {
    }
 
    public void onDisable() {
+      for (Player player : Bukkit.getOnlinePlayers()) {
+         PlayerData data = this.playerDataManager == null ? null : this.playerDataManager.get(player.getUniqueId());
+         if (data != null) {
+            data.finishPrediction();
+         }
+      }
+
       if (this.punishmentManager != null) {
          this.punishmentManager.shutdown();
       }

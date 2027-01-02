@@ -64,6 +64,7 @@ public final class FreecamCaveManager implements Listener {
    private final Map<UUID, Long> viewerChunk = new HashMap<>();
    private final Map<UUID, EyeState> viewerEyeState = new HashMap<>();
    private final Set<UUID> pendingRefills = ConcurrentHashMap.newKeySet();
+   private final Map<UUID, Set<BlockPos>> queuedByViewer = new HashMap<>();
    private final ArrayDeque<ChunkRequest> chunkQueue = new ArrayDeque<>();
    private final Set<ChunkKey> queuedChunks = new HashSet<>();
    private ScanJob scanJob;
@@ -96,6 +97,7 @@ public final class FreecamCaveManager implements Listener {
       this.viewerChunk.clear();
       this.viewerEyeState.clear();
       this.pendingRefills.clear();
+      this.queuedByViewer.clear();
       this.chunkQueue.clear();
       this.queuedChunks.clear();
       this.scanJob = null;
@@ -291,16 +293,34 @@ public final class FreecamCaveManager implements Listener {
          columnsLeft -= steps;
          if (this.scanJob.column >= 256) {
             ChunkRequest finished = this.scanJob.request;
+            Set<BlockPos> newKeys = this.scanJob.keys;
             Set<BlockPos> previous = this.candidatesByWorld
                .computeIfAbsent(finished.worldId, key -> new HashMap<>())
-               .put(chunkKey(finished.chunkX, finished.chunkZ), this.scanJob.keys);
+               .put(chunkKey(finished.chunkX, finished.chunkZ), newKeys);
+            Set<BlockPos> added = new HashSet<>(newKeys);
             if (previous != null && !previous.isEmpty()) {
+               added.removeAll(previous);
                Set<BlockPos> removed = new HashSet<>(previous);
-               removed.removeAll(this.scanJob.keys);
+               removed.removeAll(newKeys);
                if (!removed.isEmpty()) {
                   this.restoreRemovedCandidates(finished.worldId, removed);
                }
             }
+
+            if (!added.isEmpty() && this.scanJob.world != null) {
+               double maxDistance = this.plugin.getKestrelConfig().getAntiEspCaveMaxDistance();
+               double maxSq = maxDistance * maxDistance;
+               double centerX = (finished.chunkX << 4) + 8.0;
+               double centerZ = (finished.chunkZ << 4) + 8.0;
+               for (Player viewer : this.scanJob.world.getPlayers()) {
+                  double dx = viewer.getLocation().getX() - centerX;
+                  double dz = viewer.getLocation().getZ() - centerZ;
+                  if (dx * dx + dz * dz <= maxSq) {
+                     this.enqueueViewerBlocks(viewer.getUniqueId(), added, true);
+                  }
+               }
+            }
+
             this.scanJob = null;
          }
       }
@@ -381,6 +401,7 @@ public final class FreecamCaveManager implements Listener {
       }
 
       if (queue.isEmpty()) {
+         this.queuedByViewer.remove(viewerId);
          this.fillViewerQueue(viewer, queue);
          if (queue.isEmpty()) {
             return;
@@ -396,8 +417,10 @@ public final class FreecamCaveManager implements Listener {
 
       UUID eyeWorldId = eyeWorld.getUID();
       int processed = 0;
+      Set<BlockPos> queued = this.queuedByViewer.computeIfAbsent(viewerId, key -> new HashSet<>());
       while (processed < budget && !queue.isEmpty()) {
          BlockPos pos = queue.poll();
+         queued.remove(pos);
          processed++;
          if (!pos.worldId.equals(eyeWorldId)) {
             continue;
@@ -462,6 +485,20 @@ public final class FreecamCaveManager implements Listener {
       return changed;
    }
 
+   private void enqueueViewerBlocks(UUID viewerId, Iterable<BlockPos> blocks, boolean front) {
+      ArrayDeque<BlockPos> queue = this.viewerQueues.computeIfAbsent(viewerId, key -> new ArrayDeque<>());
+      Set<BlockPos> queued = this.queuedByViewer.computeIfAbsent(viewerId, key -> new HashSet<>());
+      for (BlockPos pos : blocks) {
+         if (queued.add(pos)) {
+            if (front) {
+               queue.addFirst(pos);
+            } else {
+               queue.addLast(pos);
+            }
+         }
+      }
+   }
+
    private void fillViewerQueue(Player viewer, ArrayDeque<BlockPos> queue) {
       World world = viewer.getWorld();
       Map<Long, Set<BlockPos>> worldCandidates = this.candidatesByWorld.get(world.getUID());
@@ -482,7 +519,7 @@ public final class FreecamCaveManager implements Listener {
 
                Set<BlockPos> chunkSet = worldCandidates.get(chunkKey(centerX + dx, centerZ + dz));
                if (chunkSet != null) {
-                  queue.addAll(chunkSet);
+                  this.enqueueViewerBlocks(viewer.getUniqueId(), chunkSet, false);
                }
             }
          }
@@ -612,6 +649,10 @@ public final class FreecamCaveManager implements Listener {
       if (removed != null && !removed.isEmpty()) {
          for (Set<BlockPos> hidden : this.hiddenByViewer.values()) {
             hidden.removeAll(removed);
+         }
+
+         for (Set<BlockPos> queued : this.queuedByViewer.values()) {
+            queued.removeAll(removed);
          }
       }
 
@@ -748,9 +789,41 @@ public final class FreecamCaveManager implements Listener {
 
       Bukkit.getScheduler().runTask(this.plugin, () -> {
          for (Location location : locations) {
-            this.refreshBlockState(location, occlusionChange);
+            this.refreshBlockState(location, false);
+         }
+
+         if (occlusionChange) {
+            this.invalidateViewersNearLocations(locations);
          }
       });
+   }
+
+   private void invalidateViewersNearLocations(List<Location> locations) {
+      Set<UUID> affected = new HashSet<>();
+      double maxDistance = this.plugin.getKestrelConfig().getAntiEspCaveMaxDistance();
+      double maxSq = maxDistance * maxDistance;
+      for (Location location : locations) {
+         World world = location.getWorld();
+         if (world == null) {
+            continue;
+         }
+
+         for (Player viewer : world.getPlayers()) {
+            double dx = viewer.getLocation().getX() - location.getX();
+            double dz = viewer.getLocation().getZ() - location.getZ();
+            if (dx * dx + dz * dz <= maxSq) {
+               affected.add(viewer.getUniqueId());
+            }
+         }
+      }
+
+      for (UUID viewerId : affected) {
+         this.pendingRefills.add(viewerId);
+         Set<BlockPos> hidden = this.hiddenByViewer.get(viewerId);
+         if (hidden != null && !hidden.isEmpty()) {
+            this.enqueueViewerBlocks(viewerId, new ArrayList<>(hidden), true);
+         }
+      }
    }
 
    private void scheduleBlockRefresh(Location location, boolean occlusionChange) {
@@ -844,12 +917,7 @@ public final class FreecamCaveManager implements Listener {
          this.pendingRefills.add(viewerId);
          Set<BlockPos> hidden = this.hiddenByViewer.get(viewerId);
          if (hidden != null && !hidden.isEmpty()) {
-            ArrayDeque<BlockPos> queue = this.viewerQueues.computeIfAbsent(viewerId, key -> new ArrayDeque<>());
-            for (BlockPos pos : new ArrayList<>(hidden)) {
-               if (!queue.contains(pos)) {
-                  queue.addFirst(pos);
-               }
-            }
+            this.enqueueViewerBlocks(viewerId, new ArrayList<>(hidden), true);
          }
       }
    }
@@ -892,6 +960,7 @@ public final class FreecamCaveManager implements Listener {
    private void restoreViewer(Player viewer) {
       Set<BlockPos> hidden = this.hiddenByViewer.remove(viewer.getUniqueId());
       this.viewerQueues.remove(viewer.getUniqueId());
+      this.queuedByViewer.remove(viewer.getUniqueId());
       this.viewerEyeState.remove(viewer.getUniqueId());
       if (hidden == null || hidden.isEmpty()) {
          return;
@@ -922,6 +991,7 @@ public final class FreecamCaveManager implements Listener {
       UUID uuid = event.getPlayer().getUniqueId();
       this.hiddenByViewer.remove(uuid);
       this.viewerQueues.remove(uuid);
+      this.queuedByViewer.remove(uuid);
       this.viewerChunk.remove(uuid);
       this.viewerEyeState.remove(uuid);
       this.pendingRefills.remove(uuid);

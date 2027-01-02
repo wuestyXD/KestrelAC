@@ -40,6 +40,8 @@ public final class AntiEspManager implements Listener {
    private final Map<UUID, Long> lastResend = new ConcurrentHashMap<>();
    private final Map<UUID, Long> lastViewerChunk = new ConcurrentHashMap<>();
    private final Map<UUID, ViewerState> viewerStates = new ConcurrentHashMap<>();
+   private final Map<UUID, Long> lastForcedRefresh = new ConcurrentHashMap<>();
+   private final Set<UUID> pendingInvalidation = ConcurrentHashMap.newKeySet();
    private volatile Material replacement;
    private volatile BlockData replacementData;
    private volatile boolean hideChests;
@@ -247,7 +249,7 @@ public final class AntiEspManager implements Listener {
          double dx = player.getLocation().getX() - centerX;
          double dz = player.getLocation().getZ() - centerZ;
          if (rangeSq == Double.MAX_VALUE || dx * dx + dz * dz <= rangeSq) {
-            this.viewerStates.remove(player.getUniqueId());
+            this.pendingInvalidation.add(player.getUniqueId());
          }
       }
    }
@@ -262,7 +264,7 @@ public final class AntiEspManager implements Listener {
       double rangeSq = range == Double.MAX_VALUE ? Double.MAX_VALUE : range * range;
       for (Player player : location.getWorld().getPlayers()) {
          if (rangeSq == Double.MAX_VALUE || player.getLocation().distanceSquared(location) <= rangeSq) {
-            this.viewerStates.remove(player.getUniqueId());
+            this.pendingInvalidation.add(player.getUniqueId());
          }
       }
    }
@@ -321,6 +323,8 @@ public final class AntiEspManager implements Listener {
          this.restoreAll();
          this.containersByWorld.clear();
          this.viewerStates.clear();
+         this.pendingInvalidation.clear();
+         this.lastForcedRefresh.clear();
          this.indexLoadedChunks();
       }
 
@@ -362,7 +366,19 @@ public final class AntiEspManager implements Listener {
       Location eye = viewer.getEyeLocation();
       org.bukkit.util.Vector direction = eye.getDirection();
       ViewerState previous = this.viewerStates.get(viewerId);
-      boolean needsRecompute = previous == null || !previous.worldId().equals(world.getUID());
+      long nowMs = System.currentTimeMillis();
+      boolean pending = this.pendingInvalidation.contains(viewerId);
+      boolean forced = false;
+      if (pending) {
+         Long last = this.lastForcedRefresh.get(viewerId);
+         if (last == null || nowMs - last >= 1000L) {
+            this.pendingInvalidation.remove(viewerId);
+            this.lastForcedRefresh.put(viewerId, nowMs);
+            forced = true;
+         }
+      }
+
+      boolean needsRecompute = forced || previous == null || !previous.worldId().equals(world.getUID());
       if (!needsRecompute) {
          double dx = eye.getX() - previous.x();
          double dy = eye.getY() - previous.y();
@@ -429,6 +445,7 @@ public final class AntiEspManager implements Listener {
             }
          }
 
+         this.pendingInvalidation.remove(viewerId);
          this.viewerStates.put(viewerId, new ViewerState(world.getUID(), eye.getX(), eye.getY(), eye.getZ(), direction.getX(), direction.getY(), direction.getZ()));
       }
 
@@ -479,6 +496,8 @@ public final class AntiEspManager implements Listener {
       this.lastResend.remove(event.getPlayer().getUniqueId());
       this.lastViewerChunk.remove(event.getPlayer().getUniqueId());
       this.viewerStates.remove(event.getPlayer().getUniqueId());
+      this.pendingInvalidation.remove(event.getPlayer().getUniqueId());
+      this.lastForcedRefresh.remove(event.getPlayer().getUniqueId());
    }
 
    private void restore(BlockLocation key) {
@@ -523,6 +542,8 @@ public final class AntiEspManager implements Listener {
    public void refresh() {
       this.containersByWorld.clear();
       this.viewerStates.clear();
+      this.pendingInvalidation.clear();
+      this.lastForcedRefresh.clear();
       this.indexLoadedChunks();
       this.restoreAll();
    }
