@@ -137,6 +137,10 @@ public final class FreecamCaveManager implements Listener {
          }
       }
 
+      if (this.ticks % 200L == 0L) {
+         this.pruneFarCandidates();
+      }
+
       this.processScan(this.plugin.getKestrelConfig().getAntiEspCaveScanColumnsPerTick());
       int budget = this.plugin.getKestrelConfig().getAntiEspCaveChecksPerTick();
       for (Player viewer : Bukkit.getOnlinePlayers()) {
@@ -146,6 +150,59 @@ public final class FreecamCaveManager implements Listener {
          }
 
          this.processViewer(viewer, budget);
+      }
+   }
+
+   private void pruneFarCandidates() {
+      if (this.candidatesByWorld.isEmpty()) {
+         return;
+      }
+
+      double maxDistance = this.plugin.getKestrelConfig().getAntiEspCaveMaxDistance() + 48.0;
+      double maxDistanceSq = maxDistance * maxDistance;
+      List<Player> players = new ArrayList<>(Bukkit.getOnlinePlayers());
+      for (Map.Entry<UUID, Map<Long, Set<BlockPos>>> worldEntry : new ArrayList<>(this.candidatesByWorld.entrySet())) {
+         UUID worldId = worldEntry.getKey();
+         World world = Bukkit.getWorld(worldId);
+         if (world == null) {
+            continue;
+         }
+
+         Set<BlockPos> removed = new HashSet<>();
+         for (Map.Entry<Long, Set<BlockPos>> chunkEntry : new ArrayList<>(worldEntry.getValue().entrySet())) {
+            long key = chunkEntry.getKey();
+            int chunkX = (int)(key >> 32);
+            int chunkZ = (int)key;
+            double centerX = (chunkX << 4) + 8.0;
+            double centerZ = (chunkZ << 4) + 8.0;
+            boolean near = false;
+            for (Player player : players) {
+               if (player.getWorld() == null || !player.getWorld().getUID().equals(worldId)) {
+                  continue;
+               }
+
+               double dx = player.getLocation().getX() - centerX;
+               double dz = player.getLocation().getZ() - centerZ;
+               if (dx * dx + dz * dz <= maxDistanceSq) {
+                  near = true;
+                  break;
+               }
+            }
+
+            if (!near) {
+               removed.addAll(chunkEntry.getValue());
+               worldEntry.getValue().remove(key);
+            }
+         }
+
+         if (!removed.isEmpty()) {
+            this.restoreRemovedCandidates(worldId, removed);
+            this.viewerQueues.values().forEach(queue -> queue.removeIf(removed::contains));
+         }
+
+         if (worldEntry.getValue().isEmpty()) {
+            this.candidatesByWorld.remove(worldId);
+         }
       }
    }
 

@@ -288,6 +288,11 @@ public final class AntiEspManager implements Listener {
       }
 
       Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.get(world.getUID());
+      if (worldIndex == null || worldIndex.isEmpty()) {
+         this.restoreViewer(viewer);
+         return;
+      }
+
       Set<BlockLocation> viewerHidden = this.hidden.computeIfAbsent(viewer.getUniqueId(), key -> new HashSet<>());
       Set<BlockLocation> candidates = new HashSet<>();
       int chunkX = viewerLocation.getBlockX() >> 4;

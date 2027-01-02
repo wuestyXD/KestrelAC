@@ -39,6 +39,7 @@ public class CombatEngine {
    private final List<double[]> bufferX = new ArrayList<>();
    private final List<Integer> bufferY = new ArrayList<>();
    private int totalSamples = 0;
+   private int realSamples = 0;
    private volatile double accuracy = -1.0;
    private static final int MAGIC = 0x4E41434D;
    private static final int FORMAT_VERSION = 2;
@@ -211,10 +212,12 @@ public class CombatEngine {
    }
 
    public void trainOnCheat(PlayerData data) {
+      this.realSamples++;
       this.addSample(this.extractFeatures(data), 1);
    }
 
    public void trainOnLegit(PlayerData data) {
+      this.realSamples++;
       this.addSample(this.extractFeatures(data), 0);
    }
 
@@ -618,7 +621,7 @@ public class CombatEngine {
    }
 
    public boolean isTrusted() {
-      return this.totalSamples >= 30;
+      return this.realSamples >= 30;
    }
 
    public double getAccuracy() {

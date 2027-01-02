@@ -420,7 +420,7 @@ public class KestrelConfig {
    }
 
    public boolean isAutoTrainLegit() {
-      return this.algorithms.getBoolean("engine.auto-train-legit", true);
+      return this.algorithms.getBoolean("engine.auto-train-legit", false);
    }
 
    public String getAnticheatMode() {
