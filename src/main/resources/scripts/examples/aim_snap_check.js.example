@@ -1,0 +1,33 @@
+// Пример проверки резких доводок прицела в момент удара (не включается автоматически).
+// Хранит прошлый yaw/pitch и флажит очень большой рывок прицела точно в момент атаки.
+// Флики в PvP тоже бывают резкими, поэтому порог заведомо высокий и требует проверки на сервере.
+check({
+  name: "AimSnapExample",
+  type: "Combat",
+  trigger: ["move", "attack"],
+  weight: 2,
+  threshold: 25,
+  handler: function (ctx) {
+    var s = ctx.state;
+    if (ctx.trigger === "move") {
+      if (s.yaw === undefined) {
+        s.yaw = ctx.yaw;
+        s.pitch = ctx.pitch;
+        return false;
+      }
+      var dyaw = Math.abs(ctx.yaw - s.yaw);
+      if (dyaw > 180) dyaw = 360 - dyaw;
+      s.lastDyaw = dyaw;
+      s.lastDpitch = Math.abs(ctx.pitch - s.pitch);
+      s.yaw = ctx.yaw;
+      s.pitch = ctx.pitch;
+      return false;
+    }
+    if (ctx.trigger === "attack" && s.lastDyaw !== undefined) {
+      if (s.lastDyaw > 55 || s.lastDpitch > 35) {
+        return "snapYaw=" + s.lastDyaw.toFixed(1) + " snapPitch=" + s.lastDpitch.toFixed(1);
+      }
+    }
+    return false;
+  }
+});

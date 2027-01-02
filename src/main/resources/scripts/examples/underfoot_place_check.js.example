@@ -1,0 +1,27 @@
+// Пример проверки установки блоков под ноги на бегу (учебный, не включается автоматически).
+// Скопируйте в plugins/KestrelAC/scripts/checks/ и проверьте на своём сервере.
+check({
+  name: "UnderfootPlace",
+  type: "Player",
+  trigger: "block_place",
+  weight: 2,
+  threshold: 15,
+  handler: function (ctx) {
+    if (!ctx.blockPlaceValid) return false;
+    var s = ctx.state;
+    var now = (new Date()).getTime();
+    if (!s.start || now - s.start > 2000) {
+      s.start = now;
+      s.count = 0;
+    }
+    if (ctx.placedBelowFeet && ctx.placedHorizontalDistance <= 1.2 && ctx.pitch < -55) {
+      s.count++;
+      if (s.count >= 4) {
+        var count = s.count;
+        s.count = 0;
+        return { detail: "underfoot placements=" + count + " face=" + ctx.face, weight: 2 };
+      }
+    }
+    return false;
+  }
+});

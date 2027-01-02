@@ -1,0 +1,763 @@
+package dev.kestrel.network;
+
+import dev.kestrel.KestrelAC;
+import io.papermc.paper.event.packet.PlayerChunkLoadEvent;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
+import org.bukkit.ChunkSnapshot;
+import org.bukkit.FluidCollisionMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
+import org.bukkit.event.world.ChunkUnloadEvent;
+import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
+
+/**
+ * Anti-freecam underground cave hiding. Only non-solid blocks that are genuinely underground
+ * (below the terrain surface with enough solid cover above them) are indexed. Surface blocks,
+ * trees, water surfaces and buildings are never modified. Indexed underground blocks are shown as
+ * the configured solid replacement while the viewer has no line of sight and restored when a real
+ * opening or cave passage makes them visible.
+ */
+public final class FreecamCaveManager implements Listener {
+   private final KestrelAC plugin;
+   private final Map<UUID, Map<Long, Set<BlockPos>>> candidatesByWorld = new HashMap<>();
+   private final Map<UUID, Set<BlockPos>> hiddenByViewer = new HashMap<>();
+   private final Map<UUID, ArrayDeque<BlockPos>> viewerQueues = new HashMap<>();
+   private final Map<UUID, Long> viewerChunk = new HashMap<>();
+   private final Map<UUID, EyeState> viewerEyeState = new HashMap<>();
+   private final ArrayDeque<ChunkRequest> chunkQueue = new ArrayDeque<>();
+   private final Set<ChunkKey> queuedChunks = new HashSet<>();
+   private ScanJob scanJob;
+   private BukkitTask task;
+   private Material replacementMaterial;
+   private BlockData replacementData;
+   private long ticks;
+
+   public FreecamCaveManager(KestrelAC plugin) {
+      this.plugin = plugin;
+      this.replacementMaterial = plugin.getKestrelConfig().getAntiEspCaveReplacement();
+      this.replacementData = this.replacementMaterial.createBlockData();
+   }
+
+   public void start() {
+      Bukkit.getPluginManager().registerEvents(this, this.plugin);
+      this.task = Bukkit.getScheduler().runTaskTimer(this.plugin, this::tick, 1L, 1L);
+   }
+
+   public void stop() {
+      if (this.task != null) {
+         this.task.cancel();
+         this.task = null;
+      }
+
+      this.restoreAll();
+      this.candidatesByWorld.clear();
+      this.hiddenByViewer.clear();
+      this.viewerQueues.clear();
+      this.viewerChunk.clear();
+      this.viewerEyeState.clear();
+      this.chunkQueue.clear();
+      this.queuedChunks.clear();
+      this.scanJob = null;
+   }
+
+   private boolean enabled() {
+      return this.plugin.getKestrelConfig().isAntiEspEnabled() && this.plugin.getKestrelConfig().isAntiEspHideCaves();
+   }
+
+   private void tick() {
+      if (!this.enabled()) {
+         if (!this.hiddenByViewer.isEmpty()) {
+            this.restoreAll();
+         }
+
+         this.chunkQueue.clear();
+         this.queuedChunks.clear();
+         this.scanJob = null;
+         return;
+      }
+
+      if (Bukkit.getOnlinePlayers().isEmpty()) {
+         this.chunkQueue.clear();
+         this.queuedChunks.clear();
+         this.scanJob = null;
+         this.viewerQueues.clear();
+         this.viewerEyeState.clear();
+         return;
+      }
+
+      this.ticks++;
+      Material configured = this.plugin.getKestrelConfig().getAntiEspCaveReplacement();
+      if (configured != this.replacementMaterial) {
+         this.restoreAll();
+         this.replacementMaterial = configured;
+         this.replacementData = configured.createBlockData();
+      }
+
+      if (this.ticks % 10L == 0L) {
+         for (Player player : Bukkit.getOnlinePlayers()) {
+            this.requestChunks(player, player.getLocation(), false);
+         }
+      }
+
+      this.processScan(this.plugin.getKestrelConfig().getAntiEspCaveScanColumnsPerTick());
+      int budget = this.plugin.getKestrelConfig().getAntiEspCaveChecksPerTick();
+      for (Player viewer : Bukkit.getOnlinePlayers()) {
+         if (viewer.hasPermission("kestrel.bypass")) {
+            this.restoreViewer(viewer);
+            continue;
+         }
+
+         this.processViewer(viewer, budget);
+      }
+   }
+
+   private void requestChunks(Player player, Location location, boolean force) {
+      if (location == null || location.getWorld() == null) {
+         return;
+      }
+
+      if (force) {
+         this.chunkQueue.clear();
+         this.queuedChunks.clear();
+         this.scanJob = null;
+      }
+
+      World world = location.getWorld();
+      int maxDistance = (int)Math.ceil(this.plugin.getKestrelConfig().getAntiEspCaveMaxDistance());
+      int radius = Math.max(1, maxDistance / 16);
+      int centerX = location.getBlockX() >> 4;
+      int centerZ = location.getBlockZ() >> 4;
+      for (int ring = 0; ring <= radius; ring++) {
+         for (int dx = -ring; dx <= ring; dx++) {
+            for (int dz = -ring; dz <= ring; dz++) {
+               if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) {
+                  continue;
+               }
+
+               int cx = centerX + dx;
+               int cz = centerZ + dz;
+               if (!world.isChunkLoaded(cx, cz)) {
+                  continue;
+               }
+
+               this.enqueueChunk(world.getUID(), cx, cz, force);
+            }
+         }
+      }
+   }
+
+   private void enqueueChunk(UUID worldId, int chunkX, int chunkZ) {
+      this.enqueueChunk(worldId, chunkX, chunkZ, false);
+   }
+
+   private void enqueueChunk(UUID worldId, int chunkX, int chunkZ, boolean force) {
+      Map<Long, Set<BlockPos>> worldCandidates = this.candidatesByWorld.get(worldId);
+      if (!force && worldCandidates != null && worldCandidates.containsKey(chunkKey(chunkX, chunkZ))) {
+         return;
+      }
+
+      ChunkKey key = new ChunkKey(worldId, chunkX, chunkZ);
+      if (this.queuedChunks.add(key)) {
+         this.chunkQueue.add(new ChunkRequest(worldId, chunkX, chunkZ));
+      }
+   }
+
+   private void processScan(int columnsPerTick) {
+      int columnsLeft = Math.max(1, columnsPerTick);
+      while (columnsLeft > 0) {
+         if (this.scanJob == null) {
+            ChunkRequest request = this.chunkQueue.poll();
+            if (request == null) {
+               return;
+            }
+
+            this.queuedChunks.remove(new ChunkKey(request.worldId, request.chunkX, request.chunkZ));
+            World world = Bukkit.getWorld(request.worldId);
+            if (world == null || !world.isChunkLoaded(request.chunkX, request.chunkZ)) {
+               continue;
+            }
+
+            this.scanJob = new ScanJob(request, world);
+         }
+
+         int steps = Math.min(columnsLeft, 256 - this.scanJob.column);
+         for (int i = 0; i < steps; i++) {
+            int column = this.scanJob.column++;
+            int localX = column & 15;
+            int localZ = column >> 4;
+            int worldX = (this.scanJob.request.chunkX << 4) + localX;
+            int worldZ = (this.scanJob.request.chunkZ << 4) + localZ;
+            this.scanColumn(this.scanJob, localX, localZ, worldX, worldZ);
+         }
+
+         columnsLeft -= steps;
+         if (this.scanJob.column >= 256) {
+            ChunkRequest finished = this.scanJob.request;
+            Set<BlockPos> previous = this.candidatesByWorld
+               .computeIfAbsent(finished.worldId, key -> new HashMap<>())
+               .put(chunkKey(finished.chunkX, finished.chunkZ), this.scanJob.keys);
+            if (previous != null && !previous.isEmpty()) {
+               Set<BlockPos> removed = new HashSet<>(previous);
+               removed.removeAll(this.scanJob.keys);
+               if (!removed.isEmpty()) {
+                  this.restoreRemovedCandidates(finished.worldId, removed);
+               }
+            }
+            this.scanJob = null;
+         }
+      }
+   }
+
+   private void scanColumn(ScanJob job, int localX, int localZ, int worldX, int worldZ) {
+      World world = job.world;
+      int maxY = Math.min(world.getMaxHeight() - 1, job.snapshot.getHighestBlockYAt(localX, localZ));
+      int minWorldY = world.getMinHeight();
+      int groundY = Integer.MIN_VALUE;
+      for (int y = maxY; y >= minWorldY; y--) {
+         Material type = job.snapshot.getBlockType(localX, y, localZ);
+         if (type.isAir() || isSurfaceCover(type) || !type.isSolid()) {
+            continue;
+         }
+
+         groundY = y;
+         break;
+      }
+
+      if (groundY == Integer.MIN_VALUE) {
+         return;
+      }
+
+      int minDepth = this.plugin.getKestrelConfig().getAntiEspCaveMinDepth();
+      int maxDepth = this.plugin.getKestrelConfig().getAntiEspCaveMaxDepth();
+      int minCover = this.plugin.getKestrelConfig().getAntiEspCaveMinCover();
+      int minY = Math.max(minWorldY, groundY - maxDepth);
+      int startY = groundY - minDepth;
+      if (startY < minY) {
+         return;
+      }
+
+      int solidCover = 1; // groundY itself is the first solid block of cover
+      for (int y = groundY - 1; y >= minY; y--) {
+         Material type = job.snapshot.getBlockType(localX, y, localZ);
+         if (y <= startY && !type.isSolid() && solidCover >= minCover) {
+            job.keys.add(new BlockPos(job.request.worldId, worldX, y, worldZ));
+         }
+
+         if (type.isSolid()) {
+            solidCover++;
+         }
+      }
+   }
+
+   private boolean isSurfaceCover(Material type) {
+      if (type == null || type.isAir()) {
+         return true;
+      }
+
+      String name = type.name();
+      return name.contains("LEAVES")
+         || name.endsWith("_LOG")
+         || name.endsWith("_WOOD")
+         || name.endsWith("_STEM")
+         || name.endsWith("_HYPHAE")
+         || name.contains("BAMBOO")
+         || name.contains("CACTUS")
+         || name.contains("SUGAR_CANE")
+         || name.contains("MUSHROOM")
+         || name.contains("VINE")
+         || name.contains("SCAFFOLD")
+         || name.contains("SNOW")
+         || name.contains("CARPET")
+         || name.contains("FLOWER")
+         || name.contains("LILY_PAD")
+         || name.contains("KELP")
+         || name.contains("SEAGRASS")
+         || name.contains("GRASS") && !name.equals("GRASS_BLOCK");
+   }
+
+   private void processViewer(Player viewer, int budget) {
+      UUID viewerId = viewer.getUniqueId();
+      ArrayDeque<BlockPos> queue = this.viewerQueues.computeIfAbsent(viewerId, key -> new ArrayDeque<>());
+      if (queue.isEmpty() && !this.shouldRefillQueue(viewer)) {
+         return;
+      }
+
+      if (queue.isEmpty()) {
+         this.fillViewerQueue(viewer, queue);
+         if (queue.isEmpty()) {
+            return;
+         }
+      }
+
+      Set<BlockPos> hidden = this.hiddenByViewer.computeIfAbsent(viewerId, key -> new HashSet<>());
+      Location eye = viewer.getEyeLocation();
+      World eyeWorld = eye.getWorld();
+      if (eyeWorld == null) {
+         return;
+      }
+
+      UUID eyeWorldId = eyeWorld.getUID();
+      int processed = 0;
+      while (processed < budget && !queue.isEmpty()) {
+         BlockPos pos = queue.poll();
+         processed++;
+         if (!pos.worldId.equals(eyeWorldId)) {
+            continue;
+         }
+
+         Map<Long, Set<BlockPos>> worldCandidates = this.candidatesByWorld.get(pos.worldId);
+         Set<BlockPos> chunkSet = worldCandidates == null ? null : worldCandidates.get(chunkKey(pos.x >> 4, pos.z >> 4));
+         if (chunkSet == null || !chunkSet.contains(pos)) {
+            if (hidden.remove(pos) && eyeWorld.isChunkLoaded(pos.x >> 4, pos.z >> 4)) {
+               viewer.sendBlockChange(new Location(eyeWorld, pos.x, pos.y, pos.z), eyeWorld.getBlockAt(pos.x, pos.y, pos.z).getBlockData());
+            }
+            continue;
+         }
+
+         Location center = new Location(eyeWorld, pos.x + 0.5, pos.y + 0.5, pos.z + 0.5);
+         boolean visible = this.isVisible(eye, center);
+         if (!visible) {
+            if (hidden.add(pos)) {
+               viewer.sendBlockChange(new Location(eyeWorld, pos.x, pos.y, pos.z), this.replacementData);
+            }
+         } else if (hidden.remove(pos)) {
+            viewer.sendBlockChange(new Location(eyeWorld, pos.x, pos.y, pos.z), eyeWorld.getBlockAt(pos.x, pos.y, pos.z).getBlockData());
+         }
+      }
+   }
+
+   private boolean shouldRefillQueue(Player viewer) {
+      Location eye = viewer.getEyeLocation();
+      EyeState previous = this.viewerEyeState.get(viewer.getUniqueId());
+      long now = System.currentTimeMillis();
+      if (previous == null) {
+         this.viewerEyeState.put(viewer.getUniqueId(), new EyeState(eye, now));
+         return true;
+      }
+
+      UUID worldId = eye.getWorld() != null ? eye.getWorld().getUID() : new UUID(0L, 0L);
+      boolean changed = !previous.worldId.equals(worldId);
+      if (!changed) {
+         double dx = eye.getX() - previous.x;
+         double dy = eye.getY() - previous.y;
+         double dz = eye.getZ() - previous.z;
+         changed = dx * dx + dy * dy + dz * dz > 2.25;
+      }
+      if (!changed) {
+         Vector oldDir = previous.direction();
+         Vector newDir = eye.getDirection();
+         double dot = oldDir.dot(newDir);
+         changed = dot < 0.995;
+      }
+      if (!changed && now - previous.timeMs >= 1000L) {
+         changed = true;
+      }
+      if (changed) {
+         this.viewerEyeState.put(viewer.getUniqueId(), new EyeState(eye, now));
+      }
+
+      return changed;
+   }
+
+   private void fillViewerQueue(Player viewer, ArrayDeque<BlockPos> queue) {
+      World world = viewer.getWorld();
+      Map<Long, Set<BlockPos>> worldCandidates = this.candidatesByWorld.get(world.getUID());
+      if (worldCandidates == null) {
+         return;
+      }
+
+      int maxDistance = (int)Math.ceil(this.plugin.getKestrelConfig().getAntiEspCaveMaxDistance());
+      int radius = Math.max(1, maxDistance / 16);
+      int centerX = viewer.getLocation().getBlockX() >> 4;
+      int centerZ = viewer.getLocation().getBlockZ() >> 4;
+      for (int ring = 0; ring <= radius; ring++) {
+         for (int dx = -ring; dx <= ring; dx++) {
+            for (int dz = -ring; dz <= ring; dz++) {
+               if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) {
+                  continue;
+               }
+
+               Set<BlockPos> chunkSet = worldCandidates.get(chunkKey(centerX + dx, centerZ + dz));
+               if (chunkSet != null) {
+                  queue.addAll(chunkSet);
+               }
+            }
+         }
+      }
+   }
+
+   private boolean isVisible(Location eye, Location center) {
+      World world = eye.getWorld();
+      if (world == null || center.getWorld() == null || !world.equals(center.getWorld())) {
+         return false;
+      }
+
+      Vector direction = center.toVector().subtract(eye.toVector());
+      double distance = direction.length();
+      if (distance < 1.0E-4) {
+         return true;
+      }
+
+      RayTraceResult result = world.rayTraceBlocks(eye, direction, distance, FluidCollisionMode.NEVER, true);
+      return result == null || result.getHitBlock() == null;
+   }
+
+   @EventHandler
+   public void onJoin(PlayerJoinEvent event) {
+      if (this.enabled()) {
+         this.requestChunks(event.getPlayer(), event.getPlayer().getLocation(), true);
+      }
+   }
+
+   @EventHandler
+   public void onTeleport(PlayerTeleportEvent event) {
+      if (this.enabled()) {
+         this.requestChunks(event.getPlayer(), event.getTo(), true);
+      }
+   }
+
+   @EventHandler
+   public void onRespawn(PlayerRespawnEvent event) {
+      if (this.enabled()) {
+         this.requestChunks(event.getPlayer(), event.getRespawnLocation(), true);
+      }
+   }
+
+   @EventHandler
+   public void onMove(PlayerMoveEvent event) {
+      if (!this.enabled()) {
+         return;
+      }
+
+      Location location = event.getTo();
+      if (location == null) {
+         return;
+      }
+
+      long key = ((long)(location.getBlockX() >> 4) << 32) ^ ((location.getBlockZ() >> 4) & 0xffffffffL);
+      Long previous = this.viewerChunk.put(event.getPlayer().getUniqueId(), key);
+      if (previous == null || previous != key) {
+         this.requestChunks(event.getPlayer(), location, false);
+      }
+   }
+
+   @EventHandler
+   public void onPlayerChunkLoad(PlayerChunkLoadEvent event) {
+      if (!this.enabled()) {
+         return;
+      }
+
+      Player viewer = event.getPlayer();
+      UUID worldId = event.getChunk().getWorld().getUID();
+      int chunkX = event.getChunk().getX();
+      int chunkZ = event.getChunk().getZ();
+      Bukkit.getScheduler().runTaskLater(this.plugin, () -> this.resendHiddenInChunk(viewer, worldId, chunkX, chunkZ), 2L);
+   }
+
+   private void resendHiddenInChunk(Player viewer, UUID worldId, int chunkX, int chunkZ) {
+      if (!viewer.isOnline()) {
+         return;
+      }
+
+      Set<BlockPos> hidden = this.hiddenByViewer.get(viewer.getUniqueId());
+      if (hidden == null || hidden.isEmpty()) {
+         return;
+      }
+
+      World world = Bukkit.getWorld(worldId);
+      if (world == null || !world.isChunkLoaded(chunkX, chunkZ)) {
+         return;
+      }
+
+      for (BlockPos pos : hidden) {
+         if (pos.worldId.equals(worldId) && (pos.x >> 4) == chunkX && (pos.z >> 4) == chunkZ) {
+            viewer.sendBlockChange(new Location(world, pos.x, pos.y, pos.z), this.replacementData);
+         }
+      }
+   }
+
+   @EventHandler
+   public void onChunkLoad(ChunkLoadEvent event) {
+      if (!this.enabled()) {
+         return;
+      }
+
+      Chunk chunk = event.getChunk();
+      double maxDistance = this.plugin.getKestrelConfig().getAntiEspCaveMaxDistance() + 16.0;
+      double maxDistanceSq = maxDistance * maxDistance;
+      for (Player player : Bukkit.getOnlinePlayers()) {
+         if (!player.getWorld().equals(chunk.getWorld())) {
+            continue;
+         }
+
+         double dx = player.getLocation().getX() - ((chunk.getX() << 4) + 8);
+         double dz = player.getLocation().getZ() - ((chunk.getZ() << 4) + 8);
+         if (dx * dx + dz * dz <= maxDistanceSq) {
+            this.enqueueChunk(chunk.getWorld().getUID(), chunk.getX(), chunk.getZ());
+            break;
+         }
+      }
+   }
+
+   @EventHandler
+   public void onChunkUnload(ChunkUnloadEvent event) {
+      Chunk chunk = event.getChunk();
+      UUID worldId = chunk.getWorld().getUID();
+      long key = chunkKey(chunk.getX(), chunk.getZ());
+      Map<Long, Set<BlockPos>> worldCandidates = this.candidatesByWorld.get(worldId);
+      Set<BlockPos> removed = worldCandidates == null ? null : worldCandidates.remove(key);
+      if (removed != null && !removed.isEmpty()) {
+         for (Set<BlockPos> hidden : this.hiddenByViewer.values()) {
+            hidden.removeAll(removed);
+         }
+      }
+
+      if (this.scanJob != null
+         && this.scanJob.request.worldId.equals(worldId)
+         && this.scanJob.request.chunkX == chunk.getX()
+         && this.scanJob.request.chunkZ == chunk.getZ()) {
+         this.scanJob = null;
+      }
+   }
+
+   @EventHandler
+   public void onBlockPlace(BlockPlaceEvent event) {
+      if (this.enabled()) {
+         this.scheduleBlockRefresh(event.getBlock().getLocation());
+      }
+   }
+
+   @EventHandler
+   public void onBlockBreak(BlockBreakEvent event) {
+      if (this.enabled()) {
+         this.scheduleBlockRefresh(event.getBlock().getLocation());
+      }
+   }
+
+   @EventHandler
+   public void onBlockExplode(BlockExplodeEvent event) {
+      if (!this.enabled()) {
+         return;
+      }
+
+      List<Location> locations = new ArrayList<>();
+      for (Block block : event.blockList()) {
+         locations.add(block.getLocation());
+      }
+
+      Bukkit.getScheduler().runTask(this.plugin, () -> {
+         for (Location location : locations) {
+            this.refreshBlockState(location);
+         }
+      });
+   }
+
+   private void scheduleBlockRefresh(Location location) {
+      Location copy = location.clone();
+      Bukkit.getScheduler().runTask(this.plugin, () -> this.refreshBlockState(copy));
+   }
+
+   private void restoreRemovedCandidates(UUID worldId, Set<BlockPos> removed) {
+      World world = Bukkit.getWorld(worldId);
+      for (Map.Entry<UUID, Set<BlockPos>> entry : this.hiddenByViewer.entrySet()) {
+         Set<BlockPos> hidden = entry.getValue();
+         Set<BlockPos> toRestore = new HashSet<>(hidden);
+         toRestore.retainAll(removed);
+         if (toRestore.isEmpty()) {
+            continue;
+         }
+
+         hidden.removeAll(toRestore);
+         Player viewer = Bukkit.getPlayer(entry.getKey());
+         if (viewer == null || !viewer.isOnline() || world == null) {
+            continue;
+         }
+
+         for (BlockPos pos : toRestore) {
+            if (world.isChunkLoaded(pos.x >> 4, pos.z >> 4)) {
+               Location location = new Location(world, pos.x, pos.y, pos.z);
+               viewer.sendBlockChange(location, world.getBlockAt(location).getBlockData());
+            }
+         }
+      }
+   }
+
+   private void refreshBlockState(Location location) {
+      World world = location.getWorld();
+      if (world == null) {
+         return;
+      }
+
+      Map<Long, Set<BlockPos>> worldCandidates = this.candidatesByWorld.get(world.getUID());
+      if (worldCandidates == null) {
+         return;
+      }
+
+      long key = chunkKey(location.getBlockX() >> 4, location.getBlockZ() >> 4);
+      Set<BlockPos> chunkSet = worldCandidates.get(key);
+      if (chunkSet == null) {
+         return;
+      }
+
+      int x = location.getBlockX();
+      int y = location.getBlockY();
+      int z = location.getBlockZ();
+      BlockPos pos = new BlockPos(world.getUID(), x, y, z);
+      Block block = location.getBlock();
+      boolean candidate = !block.getType().isSolid() && this.isUndergroundCandidate(world, x, y, z);
+      if (candidate) {
+         chunkSet.add(pos);
+      } else if (chunkSet.remove(pos)) {
+         for (Map.Entry<UUID, Set<BlockPos>> entry : this.hiddenByViewer.entrySet()) {
+            if (entry.getValue().remove(pos)) {
+               Player viewer = Bukkit.getPlayer(entry.getKey());
+               if (viewer != null && viewer.isOnline()) {
+                  viewer.sendBlockChange(location, block.getBlockData());
+               }
+            }
+         }
+      }
+
+      this.viewerEyeState.clear();
+   }
+
+   private boolean isUndergroundCandidate(World world, int x, int y, int z) {
+      int maxY = Math.min(world.getMaxHeight() - 1, world.getHighestBlockYAt(x, z));
+      int minWorldY = world.getMinHeight();
+      int groundY = Integer.MIN_VALUE;
+      for (int scanY = maxY; scanY >= minWorldY; scanY--) {
+         Material type = world.getBlockAt(x, scanY, z).getType();
+         if (type.isAir() || this.isSurfaceCover(type) || !type.isSolid()) {
+            continue;
+         }
+
+         groundY = scanY;
+         break;
+      }
+
+      if (groundY == Integer.MIN_VALUE) {
+         return false;
+      }
+
+      int minDepth = this.plugin.getKestrelConfig().getAntiEspCaveMinDepth();
+      int maxDepth = this.plugin.getKestrelConfig().getAntiEspCaveMaxDepth();
+      int minCover = this.plugin.getKestrelConfig().getAntiEspCaveMinCover();
+      if (y > groundY - minDepth || y < groundY - maxDepth) {
+         return false;
+      }
+
+      int cover = 1;
+      for (int scanY = groundY - 1; scanY > y; scanY--) {
+         if (world.getBlockAt(x, scanY, z).getType().isSolid()) {
+            cover++;
+         }
+      }
+
+      return cover >= minCover;
+   }
+
+   private void restoreViewer(Player viewer) {
+      Set<BlockPos> hidden = this.hiddenByViewer.remove(viewer.getUniqueId());
+      this.viewerQueues.remove(viewer.getUniqueId());
+      this.viewerEyeState.remove(viewer.getUniqueId());
+      if (hidden == null || hidden.isEmpty()) {
+         return;
+      }
+
+      for (BlockPos pos : hidden) {
+         World world = Bukkit.getWorld(pos.worldId);
+         if (world != null && world.isChunkLoaded(pos.x >> 4, pos.z >> 4)) {
+            Location location = new Location(world, pos.x, pos.y, pos.z);
+            viewer.sendBlockChange(location, world.getBlockAt(location).getBlockData());
+         }
+      }
+   }
+
+   private void restoreAll() {
+      for (UUID viewerId : new ArrayList<>(this.hiddenByViewer.keySet())) {
+         Player viewer = Bukkit.getPlayer(viewerId);
+         if (viewer != null && viewer.isOnline()) {
+            this.restoreViewer(viewer);
+         }
+      }
+
+      this.hiddenByViewer.clear();
+   }
+
+   @EventHandler
+   public void onQuit(PlayerQuitEvent event) {
+      UUID uuid = event.getPlayer().getUniqueId();
+      this.hiddenByViewer.remove(uuid);
+      this.viewerQueues.remove(uuid);
+      this.viewerChunk.remove(uuid);
+      this.viewerEyeState.remove(uuid);
+   }
+
+   private static long chunkKey(int x, int z) {
+      return ((long)x << 32) ^ (z & 0xffffffffL);
+   }
+
+   private record BlockPos(UUID worldId, int x, int y, int z) {
+   }
+
+   private record ChunkRequest(UUID worldId, int chunkX, int chunkZ) {
+   }
+
+   private record ChunkKey(UUID worldId, int chunkX, int chunkZ) {
+   }
+
+   private record EyeState(UUID worldId, double x, double y, double z, double dirX, double dirY, double dirZ, long timeMs) {
+      EyeState(Location eye, long timeMs) {
+         this(
+            eye.getWorld() != null ? eye.getWorld().getUID() : new UUID(0L, 0L),
+            eye.getX(), eye.getY(), eye.getZ(),
+            eye.getDirection().getX(), eye.getDirection().getY(), eye.getDirection().getZ(),
+            timeMs
+         );
+      }
+
+      Vector direction() {
+         return new Vector(this.dirX, this.dirY, this.dirZ);
+      }
+   }
+
+   private static final class ScanJob {
+      final ChunkRequest request;
+      final World world;
+      final ChunkSnapshot snapshot;
+      final Set<BlockPos> keys = new HashSet<>();
+      int column;
+
+      ScanJob(ChunkRequest request, World world) {
+         this.request = request;
+         this.world = world;
+         this.snapshot = world.getChunkAt(request.chunkX, request.chunkZ).getChunkSnapshot(true, false, false);
+      }
+   }
+}

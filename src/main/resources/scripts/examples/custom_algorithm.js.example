@@ -1,0 +1,18 @@
+// Пример собственного алгоритма. Включается в algorithms.yml:
+//   engine:
+//     algorithms: [gaussian, example_combo]
+algorithm({
+  id: "example_combo",
+  score: function (ctx) {
+    var f = ctx.features;
+    var cheat = 0;
+
+    if (f.cps > 0.5) cheat += 0.25;              // > 15 CPS
+    if (f.reach > 0.7) cheat += 0.15;            // > 4.2 блоков (у копий легит до ~0.77)
+    if (f.multi_target > 0.3) cheat += 0.2;
+    if (f.yaw_delta_avg > 0.5) cheat += 0.15;
+    if (f.violation_ratio > 0.2) cheat += 0.25;
+
+    return Math.max(0, Math.min(1, cheat));
+  }
+});

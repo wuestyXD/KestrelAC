@@ -1,0 +1,178 @@
+# KestrelAC - настройки проверок.
+# Файл можно свободно править. Если ключ удалить, плагин добавит его обратно
+# со значением по умолчанию и пометкой "добавлено" в комментарии.
+config-version: 1
+
+checks:
+  # Общие настройки движения.
+  movement:
+    # Игнорировать движение сразу после телепорта (мс).
+    teleport-grace-ms: 750
+    # Игнорировать движение после отбрасывания или урона (мс).
+    velocity-grace-ms: 800
+    # Учитывать коллизии блоков при проверке полёта.
+    collision-aware: true
+
+  # KillAura: поворот камеры при ударах по стоящей цели, атаки мимо хитбокса, CPS, мультицель.
+  killaura:
+    enabled: true
+    max-cps: 30
+    # Максимальный угол между взглядом и целью в градусах.
+    angle-threshold: 75.0
+    # Запас к реальному хитбоксу (блоки) на пинг и рассинхрон.
+    hitbox-margin: 0.15
+    # Сколько промахов мимо реального хитбокса подряд нужно для флага.
+    hitbox-streak: 3
+    # Резкий поворот перед ударом: минимальный угол (градусы), окно после поворота (мс),
+    # сколько таких ударов нужно для флага и окно сброса счётчика (мс). Вес флага низкий.
+    snap-angle: 70.0
+    snap-window-ms: 100
+    snap-required: 6
+    snap-reset-ms: 2000
+    # Сколько разных целей в одном окне считаются мультицелью.
+    multi-target-count: 4
+    multi-target-window-ms: 500
+    flag-threshold: 20
+
+  # Reach: удар дальше допустимой дистанции с учётом оружия и пинга.
+  reach:
+    enabled: true
+    max-reach: 3.05
+    flag-threshold: 20
+
+  # AutoArmor по умолчанию выключен: на старых протоколах может работать нестабильно.
+  autoarmor:
+    enabled: true
+    flag-threshold: 10
+    min-equip-ticks: 1
+
+  # FastBow: слишком быстрый натяг лука.
+  fastbow:
+    enabled: true
+    flag-threshold: 10
+    min-draw-ticks: 5
+
+  # AntiKnockback: отсутствие отбрасывания после удара.
+  antiknockback:
+    enabled: true
+    flag-threshold: 15
+    min-velocity: 0.005
+
+  # Flight: парение и ложный onGround в воздухе.
+  flight:
+    enabled: true
+    flag-threshold: 20
+    offset-threshold: 0.05
+    required-streak: 3
+    ground-spoof-streak: 3
+    join-grace-ms: 8000
+
+  # Elytra: осторожная проверка. Ловит только явный ховер на месте и абсурдные бусты/спам переключений.
+  elytra:
+    enabled: true
+    flag-threshold: 15
+    # После фейерверка проверки не срабатывают это время (мс).
+    boost-grace-ms: 4000
+    fly-grace-ms: 1000
+    fly-window-ms: 3000
+    min-window-ticks: 30
+    max-window-dy: -0.5
+    # Ховер считается, только если за окно пройдено не больше этого числа блоков.
+    max-window-horizontal: 1.0
+    # Жёсткие пороги для буста (b/t = блоков за тик). Обычные фейерверки не флагаются.
+    boost-acceleration: 2.5
+    boost-speed: 10.0
+    speed-retention: 0.8
+    hard-speed-cap: 12.0
+    flag-cooldown-ms: 1500
+    toggle-window-ms: 2500
+    toggle-count: 12
+
+  # Speed: скользящее окно по позициям, чтобы джиттер пакетов не давал ложные флаги.
+  speed:
+    enabled: true
+    flag-threshold: 15
+    # Запас к рассчитанному лимиту скорости. Для обычных игроков 1.10 безопасно.
+    multiplier: 1.10
+    required-streak: 2
+    flag-cooldown-ms: 150
+    # Ловля "мягкого" speed: сколько лишних блоков сверх базового лимита (без multiplier)
+    # нужно накопить для флага и как быстро накопленное спадает (блоков в секунду). 0 = выключить.
+    soft-speed-advantage-blocks: 1.5
+    soft-speed-advantage-decay: 0.10
+
+  # Jesus: стояние на поверхности воды.
+  jesus:
+    enabled: true
+    flag-threshold: 15
+    min-water-ticks: 8
+    min-vertical-speed: 0.08
+
+  # Spider: подъём по стене без лестницы.
+  spider:
+    enabled: true
+    flag-threshold: 15
+    min-wall-ticks: 10
+
+  # NoFall: отсутствие урона от падения.
+  nofall:
+    enabled: true
+    flag-threshold: 12
+    min-fall-distance: 4.0
+    window-falls: 8
+
+  # Phase: проход через твёрдые блоки.
+  phase:
+    enabled: true
+    flag-threshold: 20
+    min-phase-ticks: 3
+
+  # FastPlace: слишком частая установка блоков.
+  fastplace:
+    enabled: true
+    flag-threshold: 15
+    max-place-per-second: 20
+
+  # BadPackets: некорректные координаты, повороты или пакеты.
+  badpackets:
+    enabled: true
+    flag-threshold: 15
+
+  # FastBreak: слишком быстрое разрушение блоков.
+  fastbreak:
+    enabled: true
+    flag-threshold: 12
+    max-break-per-second: 25
+
+  # Scaffold: блоки прямо под ногами на бегу, когда игрок не смотрит вниз.
+  scaffold:
+    enabled: true
+    flag-threshold: 15
+    min-scaffold-ratio: 0.80
+    window-placements: 20
+
+  # InventoryMove: движение с открытым инвентарём.
+  inventorymove:
+    enabled: true
+    flag-threshold: 10
+    min-speed: 0.5
+    sustained-ticks: 20
+
+  # Regen: слишком быстрое лечение.
+  regen:
+    enabled: true
+    flag-threshold: 12
+    max-natural-amount: 2.0
+    min-natural-interval-ms: 350
+    max-magic-amount: 9.0
+    min-magic-interval-ms: 350
+
+  # Timer: ускоренные пакеты движения.
+  timer:
+    enabled: true
+    flag-threshold: 15
+    max-deviation: 0.10
+    window-size: 20
+    join-grace-ms: 8000
+    required-streak: 10
+    flag-cooldown-ms: 1000

@@ -1,0 +1,92 @@
+package dev.kestrel.config;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.bukkit.configuration.ConfigurationSection;
+
+public final class ConfigMerger {
+   private ConfigMerger() {
+   }
+
+   public static boolean mergeMissing(ConfigurationSection user, ConfigurationSection defaults, String prefix, List<String> added) {
+      boolean changed = false;
+      for (String key : defaults.getKeys(false)) {
+         String path = prefix.isEmpty() ? key : prefix + "." + key;
+         Object defaultValue = defaults.get(key);
+         if (defaultValue instanceof ConfigurationSection defaultSection) {
+            ConfigurationSection userSection;
+            if (user.isConfigurationSection(key)) {
+               userSection = user.getConfigurationSection(key);
+            } else {
+               if (user.contains(key)) {
+                  user.set(key, null);
+               }
+
+               userSection = user.createSection(key);
+               addAddedComment(user, defaults, key);
+               added.add(path);
+               changed = true;
+            }
+
+            if (mergeMissing(userSection, defaultSection, path, added)) {
+               changed = true;
+            }
+         } else if (!user.contains(key)) {
+            user.set(key, defaultValue);
+            addAddedComment(user, defaults, key);
+            added.add(path);
+            changed = true;
+         }
+      }
+
+      return changed;
+   }
+
+   private static void addAddedComment(ConfigurationSection user, ConfigurationSection defaults, String key) {
+      List<String> comments = new ArrayList<>();
+      comments.add("добавлено (значение по умолчанию)");
+      List<String> original = defaults.getComments(key);
+      if (original != null) {
+         comments.addAll(original);
+      }
+
+      user.setComments(key, comments);
+   }
+
+   public static boolean copyMissing(ConfigurationSection from, ConfigurationSection to) {
+      boolean changed = false;
+      for (String key : from.getKeys(false)) {
+         Object value = from.get(key);
+         if (value instanceof ConfigurationSection section) {
+            ConfigurationSection target;
+            if (to.isConfigurationSection(key)) {
+               target = to.getConfigurationSection(key);
+            } else {
+               target = to.createSection(key);
+               changed = true;
+            }
+
+            if (copyMissing(section, target)) {
+               changed = true;
+            }
+         } else if (!to.contains(key)) {
+            to.set(key, value);
+            changed = true;
+         }
+      }
+
+      return changed;
+   }
+
+   public static void copyOverwrite(ConfigurationSection from, ConfigurationSection to) {
+      for (String key : from.getKeys(false)) {
+         Object value = from.get(key);
+         if (value instanceof ConfigurationSection section) {
+            ConfigurationSection target = to.isConfigurationSection(key) ? to.getConfigurationSection(key) : to.createSection(key);
+            copyOverwrite(section, target);
+         } else {
+            to.set(key, value);
+         }
+      }
+   }
+}

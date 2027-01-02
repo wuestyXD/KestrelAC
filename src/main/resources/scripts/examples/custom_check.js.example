@@ -1,0 +1,21 @@
+// Пример проверки: слишком много ударов в секунду. Порог настраивается, пример учебный.
+check({
+  name: "ExampleAttackBurst",
+  type: "Custom",
+  trigger: "attack",
+  weight: 2,
+  threshold: 15,
+  handler: function (ctx) {
+    var s = ctx.state;
+    var now = (new Date()).getTime();
+    if (!s.windowStart || now - s.windowStart > 1000) {
+      s.windowStart = now;
+      s.attacks = 0;
+    }
+    s.attacks++;
+    if (s.attacks > 14) {
+      return { detail: "attacks/s=" + s.attacks + " ping=" + Math.round(ctx.ping), weight: 2 };
+    }
+    return false;
+  }
+});

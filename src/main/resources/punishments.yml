@@ -1,0 +1,68 @@
+# KestrelAC - оформление и тайминги fancy-ban.
+# Своих /ban и /kick у плагина нет: команды наказания задаются в config.yml
+# в anticheat.punishment.commands. Здесь только анимация и её длительность для {duration}.
+
+sequence:
+  enabled: true
+  # Длительность для плейсхолдера {duration} в командах наказания. Примеры: 30d, 24h, 0.
+  duration: 30d
+  # Сколько тиков игрока поднимать вверх (20 тиков = 1 секунда).
+  lift-ticks: 20
+  # Сколько тиков держать после подъёма.
+  freeze-ticks: 30
+  # Скорость подъёма за тик.
+  lift-velocity: 0.16
+
+  # Останавливать движение (walk/fly speed = 0) на время анимации.
+  cancel-movement: true
+
+  # Замораживать обработку движения игрока на время анимации.
+  freeze:
+    enabled: true
+
+  # Выброс инвентаря в момент финального тика.
+  inventory:
+    drop: true
+    # Выбрасывать ли броню.
+    include-armor: true
+    radius: 2.0
+    velocity: 0.45
+
+  # Частицы и звуки каждый тик анимации.
+  every-tick:
+    particles:
+      SMOKE_NORMAL:
+        count: 8
+        offset: 0.35
+        speed: 0.01
+      CRIT:
+        count: 6
+        offset: 0.30
+        speed: 0.01
+    sounds:
+      ENTITY_PLAYER_LEVELUP:
+        volume: 0.3
+        pitch: 1.5
+
+  # Частицы и звуки в последний тик перед выполнением команд.
+  final-tick:
+    particles:
+      EXPLOSION_NORMAL:
+        count: 6
+        offset: 0.20
+        speed: 0.0
+      FLAME:
+        count: 45
+        offset: 0.45
+        speed: 0.02
+      CLOUD:
+        count: 30
+        offset: 0.50
+        speed: 0.05
+    sounds:
+      BLOCK_ANVIL_BREAK:
+        volume: 1.0
+        pitch: 0.8
+      ENTITY_GENERIC_EXPLODE:
+        volume: 0.8
+        pitch: 1.0

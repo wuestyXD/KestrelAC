@@ -1,0 +1,37 @@
+// Пример статистической проверки автокликера (не включается автоматически).
+// Скопируйте в scripts/checks/ и подберите пороги под свой сервер: у бабочки/драг-клика
+// тоже бывает низкий разброс, поэтому здесь высокий порог и никакого автобана без тестов.
+check({
+  name: "AutoClickerConsistency",
+  type: "Combat",
+  trigger: "attack",
+  weight: 2,
+  threshold: 25,
+  handler: function (ctx) {
+    var s = ctx.state;
+    var now = (new Date()).getTime();
+    if (!s.times) s.times = [];
+    if (s.times.length && now - s.times[s.times.length - 1] > 400) {
+      s.times = [];
+    }
+    s.times.push(now);
+    if (s.times.length > 24) s.times.shift();
+    if (s.times.length < 20) return false;
+
+    var sum = 0;
+    var i;
+    for (i = 1; i < s.times.length; i++) sum += s.times[i] - s.times[i - 1];
+    var mean = sum / (s.times.length - 1);
+    if (mean <= 0 || mean > 120) return false; // 8..30 CPS, иначе не наш случай
+    var sq = 0;
+    for (i = 1; i < s.times.length; i++) {
+      var d = (s.times[i] - s.times[i - 1]) - mean;
+      sq += d * d;
+    }
+    var std = Math.sqrt(sq / (s.times.length - 1));
+    if (std < 6.0) {
+      return "clickStd=" + std.toFixed(1) + "ms avg=" + mean.toFixed(1) + "ms cps=" + (1000.0 / mean).toFixed(1);
+    }
+    return false;
+  }
+});

@@ -1,0 +1,27 @@
+// Пример проверки ховера на элитре (учебный, не включается автоматически).
+// Скопируйте в plugins/KestrelAC/scripts/checks/ и проверьте на своём сервере.
+check({
+  name: "ElytraHoverExample",
+  type: "Movement",
+  trigger: "move",
+  weight: 2,
+  threshold: 15,
+  handler: function (ctx) {
+    var s = ctx.state;
+    if (!ctx.gliding) {
+      s.ticks = 0;
+      s.time = 0;
+      return false;
+    }
+    s.ticks = (s.ticks || 0) + 1;
+    s.time = (s.time || 0) + (ctx.packetIntervalMs || 50);
+    if (s.ticks < 40 || s.time < 2000) return false;
+    var nearlyLevel = Math.abs(ctx.dy) < 0.01 && ctx.horizontalDistance < 0.05;
+    s.ticks = 0;
+    s.time = 0;
+    if (nearlyLevel) {
+      return "gliding hover dy=" + ctx.dy.toFixed(3) + " dxz=" + ctx.horizontalDistance.toFixed(3);
+    }
+    return false;
+  }
+});

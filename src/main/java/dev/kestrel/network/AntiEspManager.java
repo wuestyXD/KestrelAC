@@ -1,0 +1,413 @@
+package dev.kestrel.network;
+
+import dev.kestrel.KestrelAC;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.Chest;
+import org.bukkit.block.Container;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
+import org.bukkit.event.world.ChunkUnloadEvent;
+import org.bukkit.scheduler.BukkitTask;
+
+public final class AntiEspManager implements Listener {
+   private final KestrelAC plugin;
+   private final Map<UUID, Set<BlockLocation>> hidden = new ConcurrentHashMap<>();
+   private final Map<UUID, Map<Long, Set<BlockLocation>>> containersByWorld = new ConcurrentHashMap<>();
+   private final Map<UUID, Long> lastResend = new ConcurrentHashMap<>();
+   private final Map<UUID, Long> lastViewerChunk = new ConcurrentHashMap<>();
+   private volatile Material replacement;
+   private volatile BlockData replacementData;
+   private volatile boolean hideChests;
+   private volatile boolean hideOther;
+   private BukkitTask task;
+
+   public AntiEspManager(KestrelAC plugin) {
+      this.plugin = plugin;
+      this.replacement = plugin.getKestrelConfig().getAntiEspReplacement();
+      this.replacementData = this.replacement.createBlockData();
+      this.hideChests = plugin.getKestrelConfig().isAntiEspHideChests();
+      this.hideOther = plugin.getKestrelConfig().isAntiEspHideOtherContainers();
+   }
+
+   public void start() {
+      this.indexLoadedChunks();
+      Bukkit.getPluginManager().registerEvents(this, this.plugin);
+      long interval = Math.max(1, this.plugin.getKestrelConfig().getAntiEspIntervalTicks());
+      this.task = Bukkit.getScheduler().runTaskTimer(this.plugin, this::update, 0L, interval);
+   }
+
+   public void stop() {
+      if (this.task != null) {
+         this.task.cancel();
+         this.task = null;
+      }
+
+      this.restoreAll();
+      this.hidden.clear();
+      this.containersByWorld.clear();
+      this.lastResend.clear();
+      this.lastViewerChunk.clear();
+   }
+
+   private void indexLoadedChunks() {
+      for (World world : Bukkit.getWorlds()) {
+         for (Chunk chunk : world.getLoadedChunks()) {
+            this.indexChunk(chunk);
+         }
+      }
+   }
+
+   private void indexChunk(Chunk chunk) {
+      if (chunk == null || chunk.getWorld() == null) {
+         return;
+      }
+
+      Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.computeIfAbsent(chunk.getWorld().getUID(), key -> new ConcurrentHashMap<>());
+      long chunkKey = chunkKey(chunk.getX(), chunk.getZ());
+      Set<BlockLocation> keys = null;
+      for (BlockState state : chunk.getTileEntities()) {
+         Block block = state.getBlock();
+         if (!this.isTrackedContainer(block, state)) {
+            continue;
+         }
+
+         if (keys == null) {
+            keys = worldIndex.computeIfAbsent(chunkKey, key -> new HashSet<>());
+         }
+
+         keys.add(BlockLocation.from(block));
+      }
+   }
+
+   private void unindexChunk(Chunk chunk) {
+      if (chunk == null || chunk.getWorld() == null) {
+         return;
+      }
+
+      Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.get(chunk.getWorld().getUID());
+      if (worldIndex == null) {
+         return;
+      }
+
+      Set<BlockLocation> removed = worldIndex.remove(chunkKey(chunk.getX(), chunk.getZ()));
+      if (removed != null && !removed.isEmpty()) {
+         for (Set<BlockLocation> viewerHidden : this.hidden.values()) {
+            viewerHidden.removeAll(removed);
+         }
+      }
+   }
+
+   @EventHandler
+   public void onChunkLoad(ChunkLoadEvent event) {
+      if (this.plugin.getKestrelConfig().isAntiEspEnabled()) {
+         this.indexChunk(event.getChunk());
+      }
+   }
+
+   @EventHandler
+   public void onChunkUnload(ChunkUnloadEvent event) {
+      this.unindexChunk(event.getChunk());
+   }
+
+   @EventHandler
+   public void onBlockPlace(BlockPlaceEvent event) {
+      if (!this.plugin.getKestrelConfig().isAntiEspEnabled()) {
+         return;
+      }
+
+      Block block = event.getBlockPlaced();
+      BlockState state = block.getState();
+      if (!this.isTrackedContainer(block, state)) {
+         return;
+      }
+
+      Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.computeIfAbsent(block.getWorld().getUID(), key -> new ConcurrentHashMap<>());
+      long chunkKey = chunkKey(block.getX() >> 4, block.getZ() >> 4);
+      worldIndex.computeIfAbsent(chunkKey, key -> new HashSet<>()).add(BlockLocation.from(block));
+   }
+
+   @EventHandler
+   public void onBlockBreak(BlockBreakEvent event) {
+      this.removeIndexed(event.getBlock());
+   }
+
+   @EventHandler
+   public void onBlockExplode(BlockExplodeEvent event) {
+      for (Block block : event.blockList()) {
+         this.removeIndexed(block);
+      }
+   }
+
+   private void removeIndexed(Block block) {
+      BlockLocation key = BlockLocation.from(block);
+      Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.get(block.getWorld().getUID());
+      if (worldIndex != null) {
+         long chunkKey = chunkKey(block.getX() >> 4, block.getZ() >> 4);
+         Set<BlockLocation> keys = worldIndex.get(chunkKey);
+         if (keys != null) {
+            keys.remove(key);
+            if (keys.isEmpty()) {
+               worldIndex.remove(chunkKey);
+            }
+         }
+      }
+
+      for (Set<BlockLocation> viewerHidden : this.hidden.values()) {
+         viewerHidden.remove(key);
+      }
+   }
+
+   private void update() {
+      Material current = this.plugin.getKestrelConfig().getAntiEspReplacement();
+      boolean currentHideChests = this.plugin.getKestrelConfig().isAntiEspHideChests();
+      boolean currentHideOther = this.plugin.getKestrelConfig().isAntiEspHideOtherContainers();
+      if (this.replacement != current || this.hideChests != currentHideChests || this.hideOther != currentHideOther) {
+         this.replacement = current;
+         this.replacementData = current.createBlockData();
+         this.hideChests = currentHideChests;
+         this.hideOther = currentHideOther;
+         this.restoreAll();
+         this.containersByWorld.clear();
+         this.indexLoadedChunks();
+      }
+
+      if (!this.plugin.getKestrelConfig().isAntiEspEnabled()) {
+         if (!this.hidden.isEmpty()) {
+            this.restoreAll();
+         }
+
+         return;
+      }
+
+      for (Player viewer : Bukkit.getOnlinePlayers()) {
+         if (!viewer.isOnline()) {
+            continue;
+         }
+
+         if (viewer.hasPermission("kestrel.bypass")) {
+            this.restoreViewer(viewer);
+            continue;
+         }
+
+         this.updateViewer(viewer);
+      }
+   }
+
+   private void updateViewer(Player viewer) {
+      boolean hideEverywhere = this.plugin.getKestrelConfig().isAntiEspHideAll();
+      double maxDistance = this.plugin.getKestrelConfig().getAntiEspMaxDistance();
+      double maxDistanceSquared = maxDistance * maxDistance;
+      Location viewerLocation = viewer.getLocation();
+      World world = viewerLocation.getWorld();
+      if (world == null) {
+         return;
+      }
+
+      Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.get(world.getUID());
+      Set<BlockLocation> viewerHidden = this.hidden.computeIfAbsent(viewer.getUniqueId(), key -> new HashSet<>());
+      Set<BlockLocation> candidates = new HashSet<>();
+      int chunkX = viewerLocation.getBlockX() >> 4;
+      int chunkZ = viewerLocation.getBlockZ() >> 4;
+      int chunkRadius = hideEverywhere || maxDistance <= 0.0
+         ? Math.max(1, Bukkit.getViewDistance())
+         : Math.max(1, (int)Math.ceil(maxDistance / 16.0));
+
+      if (worldIndex != null) {
+         for (int dx = -chunkRadius; dx <= chunkRadius; dx++) {
+            for (int dz = -chunkRadius; dz <= chunkRadius; dz++) {
+               Set<BlockLocation> chunkContainers = worldIndex.get(chunkKey(chunkX + dx, chunkZ + dz));
+               if (chunkContainers == null || chunkContainers.isEmpty()) {
+                  continue;
+               }
+
+               for (BlockLocation key : chunkContainers) {
+                  if (!hideEverywhere) {
+                     double distX = key.x() + 0.5 - viewerLocation.getX();
+                     double distY = key.y() + 0.5 - viewerLocation.getY();
+                     double distZ = key.z() + 0.5 - viewerLocation.getZ();
+                     if (distX * distX + distY * distY + distZ * distZ > maxDistanceSquared) {
+                        continue;
+                     }
+                  }
+
+                  candidates.add(key);
+                  Location location = new Location(world, key.x(), key.y(), key.z());
+                  boolean hide = hideEverywhere;
+                  if (!hide) {
+                     boolean visible = this.plugin.getKestrelConfig().isAntiEspEdgeSafe()
+                        ? OcclusionUtil.isBlockBoxVisible(viewer, location, maxDistance, this.plugin.getKestrelConfig().isAntiEspOccludeGlass())
+                        : LineOfSight.isVisiblePoint(viewer, location.clone().add(0.5, 0.5, 0.5), maxDistance, location, this.plugin.getKestrelConfig().isAntiEspOccludeGlass());
+                     hide = !visible;
+                  }
+
+                  if (hide) {
+                     if (viewerHidden.add(key)) {
+                        viewer.sendBlockChange(location, this.replacementData);
+                     }
+                  } else if (viewerHidden.remove(key)) {
+                     Block block = world.getBlockAt(key.x(), key.y(), key.z());
+                     viewer.sendBlockChange(location, block.getBlockData());
+                  }
+               }
+            }
+         }
+      }
+
+      List<BlockLocation> stale = new ArrayList<>(viewerHidden);
+      stale.removeIf(candidates::contains);
+      for (BlockLocation key : stale) {
+         this.restore(key);
+      }
+
+      long viewerChunkKey = chunkKey(chunkX, chunkZ);
+      Long previousChunk = this.lastViewerChunk.put(viewer.getUniqueId(), viewerChunkKey);
+      long now = System.currentTimeMillis();
+      long resendInterval = Math.max(0, this.plugin.getKestrelConfig().getAntiEspResendTicks()) * 50L;
+      long previousResend = this.lastResend.getOrDefault(viewer.getUniqueId(), 0L);
+      boolean chunkChanged = previousChunk == null || previousChunk != viewerChunkKey;
+      if (!viewerHidden.isEmpty() && (chunkChanged || (resendInterval > 0L && now - previousResend >= resendInterval))) {
+         this.lastResend.put(viewer.getUniqueId(), now);
+         for (BlockLocation key : viewerHidden) {
+            viewer.sendBlockChange(new Location(world, key.x(), key.y(), key.z()), this.replacementData);
+         }
+      }
+   }
+
+   private void restoreViewer(Player viewer) {
+      Set<BlockLocation> keys = this.hidden.remove(viewer.getUniqueId());
+      this.lastViewerChunk.remove(viewer.getUniqueId());
+      this.lastResend.remove(viewer.getUniqueId());
+      if (keys == null) {
+         return;
+      }
+
+      for (BlockLocation key : new ArrayList<>(keys)) {
+         World world = Bukkit.getWorld(key.worldId());
+         if (world == null) {
+            continue;
+         }
+
+         Block block = world.getBlockAt(key.x(), key.y(), key.z());
+         viewer.sendBlockChange(block.getLocation(), block.getBlockData());
+      }
+   }
+
+   @EventHandler
+   public void onQuit(PlayerQuitEvent event) {
+      this.hidden.remove(event.getPlayer().getUniqueId());
+      this.lastResend.remove(event.getPlayer().getUniqueId());
+      this.lastViewerChunk.remove(event.getPlayer().getUniqueId());
+   }
+
+   private void restore(BlockLocation key) {
+      World world = Bukkit.getWorld(key.worldId());
+      if (world == null) {
+         return;
+      }
+
+      Block block = world.getBlockAt(key.x(), key.y(), key.z());
+      for (Player viewer : Bukkit.getOnlinePlayers()) {
+         Set<BlockLocation> viewerHidden = this.hidden.get(viewer.getUniqueId());
+         if (viewerHidden != null && viewerHidden.remove(key)) {
+            viewer.sendBlockChange(block.getLocation(), block.getBlockData());
+         }
+      }
+   }
+
+   public int hiddenBlockCount() {
+      int total = 0;
+      for (Set<BlockLocation> keys : this.hidden.values()) {
+         total += keys.size();
+      }
+
+      return total;
+   }
+
+   public int trackedViewerCount() {
+      return this.hidden.size();
+   }
+
+   public int indexedContainerCount() {
+      int total = 0;
+      for (Map<Long, Set<BlockLocation>> worldIndex : this.containersByWorld.values()) {
+         for (Set<BlockLocation> keys : worldIndex.values()) {
+            total += keys.size();
+         }
+      }
+
+      return total;
+   }
+
+   public void refresh() {
+      this.containersByWorld.clear();
+      this.indexLoadedChunks();
+      this.restoreAll();
+   }
+
+   private void restoreAll() {
+      for (UUID viewerId : new ArrayList<>(this.hidden.keySet())) {
+         Set<BlockLocation> keys = this.hidden.get(viewerId);
+         if (keys != null) {
+            for (BlockLocation key : new ArrayList<>(keys)) {
+               this.restore(key);
+            }
+         }
+      }
+
+      this.hidden.clear();
+   }
+
+   private boolean isTrackedContainer(Block block, BlockState state) {
+      if (block == null || state == null) {
+         return false;
+      }
+
+      Material material = block.getType();
+      if (this.plugin.getKestrelConfig().isAntiEspHideChests()) {
+         if (state instanceof Chest
+            || material == Material.CHEST
+            || material == Material.TRAPPED_CHEST
+            || material == Material.BARREL
+            || material == Material.ENDER_CHEST
+            || material.name().endsWith("SHULKER_BOX")) {
+            return true;
+         }
+      }
+
+      return this.plugin.getKestrelConfig().isAntiEspHideOtherContainers() && state instanceof Container;
+   }
+
+   private static long chunkKey(int x, int z) {
+      return ((long)x << 32) ^ (z & 0xffffffffL);
+   }
+
+   private record BlockLocation(UUID worldId, int x, int y, int z) {
+      private static BlockLocation from(Location location) {
+         return new BlockLocation(location.getWorld().getUID(), location.getBlockX(), location.getBlockY(), location.getBlockZ());
+      }
+
+      private static BlockLocation from(Block block) {
+         return new BlockLocation(block.getWorld().getUID(), block.getX(), block.getY(), block.getZ());
+      }
+   }
+}

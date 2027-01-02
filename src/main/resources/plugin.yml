@@ -1,0 +1,29 @@
+name: KestrelAC
+version: '${version}'
+main: dev.kestrel.KestrelAC
+api-version: '1.20'
+description: Self-learning anticheat with packet analysis
+authors: [ Wuesty ]
+website: https://modrinth.com/plugin/kestrelac
+softdepend: [ ProtocolLib ]
+
+commands:
+  kestrel:
+    aliases: [kac]
+    description: KestrelAC main command
+    usage: /kestrel <info|flags|whitelist|train|reset|algorithms|export|model|anti-esp|debug|scripts|modules|links|reload|alerts>
+    permission: kestrel.admin
+
+permissions:
+  kestrel.admin:
+    description: Full admin access
+    default: op
+  kestrel.alerts:
+    description: Receive anticheat alerts
+    default: op
+  kestrel.bypass:
+    description: Bypass all checks
+    default: false
+  kestrel.exempt:
+    description: Exempt from a specific check
+    default: false
