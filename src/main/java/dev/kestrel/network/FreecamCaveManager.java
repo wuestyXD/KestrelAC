@@ -436,15 +436,15 @@ public final class FreecamCaveManager implements Listener {
          double dx = eye.getX() - previous.x;
          double dy = eye.getY() - previous.y;
          double dz = eye.getZ() - previous.z;
-         changed = dx * dx + dy * dy + dz * dz > 2.25;
+         changed = dx * dx + dy * dy + dz * dz > 6.25;
       }
       if (!changed) {
          Vector oldDir = previous.direction();
          Vector newDir = eye.getDirection();
          double dot = oldDir.dot(newDir);
-         changed = dot < 0.995;
+         changed = dot < 0.985;
       }
-      if (!changed && now - previous.timeMs >= 1000L) {
+      if (!changed && now - previous.timeMs >= 5000L) {
          changed = true;
       }
       if (changed) {
