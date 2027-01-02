@@ -589,39 +589,37 @@ public final class FreecamCaveManager implements Listener {
       int radius = Math.max(1, Math.min(maxDistance / 16, Math.max(1, Bukkit.getViewDistance())));
       int centerX = viewer.getLocation().getBlockX() >> 4;
       int centerZ = viewer.getLocation().getBlockZ() >> 4;
-      for (int ring = 0; ring <= radius; ring++) {
-         for (int dx = -ring; dx <= ring; dx++) {
-            for (int dz = -ring; dz <= ring; dz++) {
-               if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) {
-                  continue;
-               }
+      for (Map.Entry<Long, Set<BlockPos>> entry : worldCandidates.entrySet()) {
+         long key = entry.getKey();
+         int chunkX = (int)(key >> 32);
+         int chunkZ = (int)key;
+         if (Math.abs(chunkX - centerX) > radius || Math.abs(chunkZ - centerZ) > radius) {
+            continue;
+         }
 
-               long key = chunkKey(centerX + dx, centerZ + dz);
-               Set<BlockPos> chunkSet = worldCandidates.get(key);
-               if (chunkSet == null || chunkSet.isEmpty()) {
-                  continue;
-               }
+         Set<BlockPos> chunkSet = entry.getValue();
+         if (chunkSet == null || chunkSet.isEmpty()) {
+            continue;
+         }
 
-               CandidateBox box = worldBoxes.get(key);
-               if (box == null) {
-                  box = CandidateBox.from(chunkSet);
-                  if (box != null) {
-                     worldBoxes.put(key, box);
-                  }
-               }
+         CandidateBox box = worldBoxes.get(key);
+         if (box == null) {
+            box = CandidateBox.from(chunkSet);
+            if (box != null) {
+               worldBoxes.put(key, box);
+            }
+         }
 
-               if (box == null || (!fullShadow && !CaveOcclusionDelta.boxSphereInShadow(
-                  eyePoint, cones, box.centerX(), box.centerY(), box.centerZ(), box.radius()
-               ))) {
-                  continue;
-               }
+         if (box == null || (!fullShadow && !CaveOcclusionDelta.boxSphereInShadow(
+            eyePoint, cones, box.centerX(), box.centerY(), box.centerZ(), box.radius()
+         ))) {
+            continue;
+         }
 
-               for (BlockPos pos : chunkSet) {
-                  CaveOcclusionDelta.Point candidate = new CaveOcclusionDelta.Point(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5);
-                  if (CaveOcclusionDelta.touches(changedBlocks, eyePoint, candidate)) {
-                     queue.enqueue(pos, true);
-                  }
-               }
+         for (BlockPos pos : chunkSet) {
+            CaveOcclusionDelta.Point candidate = new CaveOcclusionDelta.Point(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5);
+            if (CaveOcclusionDelta.touches(changedBlocks, eyePoint, candidate)) {
+               queue.enqueue(pos, true);
             }
          }
       }

@@ -28,24 +28,44 @@ final class AntiEspInvalidation {
       return false;
    }
 
+   static boolean affectsAnyGroup(Point eye, List<Group> groups, List<BlockPoint> changedBlocks) {
+      for (Group group : groups) {
+         if (!couldAffectSphere(eye, group.centerX(), group.centerY(), group.centerZ(), group.radius(), changedBlocks)) {
+            continue;
+         }
+
+         if (affectsAnyContainer(eye, group.boxes(), changedBlocks)) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
    private static boolean couldAffectBox(Point eye, Box box, List<BlockPoint> changedBlocks) {
       double dxBox = box.maxX() - box.minX();
       double dyBox = box.maxY() - box.minY();
       double dzBox = box.maxZ() - box.minZ();
       double boxRadius = 0.5 * Math.sqrt(dxBox * dxBox + dyBox * dyBox + dzBox * dzBox);
-      double centerX = (box.minX() + box.maxX()) * 0.5;
-      double centerY = (box.minY() + box.maxY()) * 0.5;
-      double centerZ = (box.minZ() + box.maxZ()) * 0.5;
+      return couldAffectSphere(
+         eye, (box.minX() + box.maxX()) * 0.5, (box.minY() + box.maxY()) * 0.5, (box.minZ() + box.maxZ()) * 0.5,
+         boxRadius, changedBlocks
+      );
+   }
+
+   private static boolean couldAffectSphere(
+      Point eye, double centerX, double centerY, double centerZ, double sphereRadius, List<BlockPoint> changedBlocks
+   ) {
       double vx = centerX - eye.x();
       double vy = centerY - eye.y();
       double vz = centerZ - eye.z();
       double distanceSq = vx * vx + vy * vy + vz * vz;
-      if (distanceSq <= boxRadius * boxRadius) {
+      if (distanceSq <= sphereRadius * sphereRadius) {
          return true;
       }
 
       double distance = Math.sqrt(distanceSq);
-      double sinTheta = Math.min(1.0, boxRadius / distance);
+      double sinTheta = Math.min(1.0, sphereRadius / distance);
       double cosTheta = Math.sqrt(Math.max(0.0, 1.0 - sinTheta * sinTheta));
       double axisX = vx / distance;
       double axisY = vy / distance;
@@ -109,6 +129,34 @@ final class AntiEspInvalidation {
    }
 
    record BlockPoint(int x, int y, int z) {
+   }
+
+   record Group(double centerX, double centerY, double centerZ, double radius, List<Box> boxes) {
+      static Group of(List<Box> boxes) {
+         double minX = Double.POSITIVE_INFINITY;
+         double minY = Double.POSITIVE_INFINITY;
+         double minZ = Double.POSITIVE_INFINITY;
+         double maxX = Double.NEGATIVE_INFINITY;
+         double maxY = Double.NEGATIVE_INFINITY;
+         double maxZ = Double.NEGATIVE_INFINITY;
+         for (Box box : boxes) {
+            minX = Math.min(minX, box.minX());
+            minY = Math.min(minY, box.minY());
+            minZ = Math.min(minZ, box.minZ());
+            maxX = Math.max(maxX, box.maxX());
+            maxY = Math.max(maxY, box.maxY());
+            maxZ = Math.max(maxZ, box.maxZ());
+         }
+
+         double dx = maxX - minX;
+         double dy = maxY - minY;
+         double dz = maxZ - minZ;
+         return new Group(
+            (minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5,
+            0.5 * Math.sqrt(dx * dx + dy * dy + dz * dz),
+            List.copyOf(boxes)
+         );
+      }
    }
 
    record Box(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {

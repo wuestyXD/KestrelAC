@@ -55,7 +55,7 @@ class BlockSnapshotInvalidationIntegrationTest {
    }
 
    @Test
-   void singleChangesUseExactThreeBlockRadiusAndLargeBatchesFallBackToChunks() throws Exception {
+   void singleChangesUseExactThreeBlockRadiusAndLargeBatchesUseChunkIndexedExactChecks() throws Exception {
       PlayerData data = this.plugin.getPlayerDataManager().get(this.player);
       this.world.getBlockAt(10, 65, 8).setType(Material.STONE);
       this.world.getBlockAt(18, 65, 8).setType(Material.STONE);
@@ -76,14 +76,21 @@ class BlockSnapshotInvalidationIntegrationTest {
       assertEquals(-1L, this.bucket(data));
 
       long second = this.takeSnapshot(data);
-      List<Block> explosion = new ArrayList<>();
+      List<Block> farExplosion = new ArrayList<>();
       for (int i = 0; i < 17; i++) {
-         explosion.add(this.world.getBlockAt(20 + i % 8, 65, 8 + i / 8));
+         farExplosion.add(this.world.getBlockAt(20 + i % 8, 65, 8 + i / 8));
       }
 
-      BlockExplodeEvent event = new BlockExplodeEvent(this.world.getBlockAt(20, 65, 8), explosion, 1.0F);
-      this.server.getPluginManager().callEvent(event);
+      this.server.getPluginManager().callEvent(
+         new BlockExplodeEvent(this.world.getBlockAt(20, 65, 8), farExplosion, 1.0F)
+      );
+      assertEquals(second, this.bucket(data));
+
+      List<Block> closeExplosion = new ArrayList<>(farExplosion);
+      closeExplosion.add(this.world.getBlockAt(10, 65, 8));
+      this.server.getPluginManager().callEvent(
+         new BlockExplodeEvent(this.world.getBlockAt(20, 65, 8), closeExplosion, 1.0F)
+      );
       assertEquals(-1L, this.bucket(data));
-      assertNotEquals(second, this.bucket(data));
    }
 }

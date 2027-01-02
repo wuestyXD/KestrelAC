@@ -345,16 +345,16 @@ public final class AntiEspManager implements Listener {
          Location eye = viewer.getEyeLocation();
          AntiEspInvalidation.Point eyePoint = new AntiEspInvalidation.Point(eye.getX(), eye.getY(), eye.getZ());
          CachedViewerContainers cached = this.viewerContainersCache.get(viewerId);
-         List<AntiEspInvalidation.Box> containers;
+         List<AntiEspInvalidation.Group> groups;
          if (cached != null && cached.matches(
             world.getUID(), viewerLocation.getX(), viewerLocation.getY(), viewerLocation.getZ(),
             this.containerVersion, hideEverywhere, maxDistance
          )) {
-            containers = cached.boxes();
+            groups = cached.groups();
          } else {
             int chunkX = viewerLocation.getBlockX() >> 4;
             int chunkZ = viewerLocation.getBlockZ() >> 4;
-            List<AntiEspInvalidation.Box> built = new ArrayList<>();
+            List<AntiEspInvalidation.Group> built = new ArrayList<>();
             for (int dx = -chunkRadius; dx <= chunkRadius; dx++) {
                for (int dz = -chunkRadius; dz <= chunkRadius; dz++) {
                   Set<BlockLocation> chunkContainers = worldIndex.get(chunkKey(chunkX + dx, chunkZ + dz));
@@ -362,6 +362,7 @@ public final class AntiEspManager implements Listener {
                      continue;
                   }
 
+                  List<AntiEspInvalidation.Box> chunkBoxes = new ArrayList<>();
                   for (BlockLocation key : chunkContainers) {
                      if (!hideEverywhere) {
                         double distX = key.x() + 0.5 - viewerLocation.getX();
@@ -372,22 +373,26 @@ public final class AntiEspManager implements Listener {
                         }
                      }
 
-                     built.add(AntiEspInvalidation.Box.ofBlock(key.x(), key.y(), key.z()));
+                     chunkBoxes.add(AntiEspInvalidation.Box.ofBlock(key.x(), key.y(), key.z()));
+                  }
+
+                  if (!chunkBoxes.isEmpty()) {
+                     built.add(AntiEspInvalidation.Group.of(chunkBoxes));
                   }
                }
             }
 
-            containers = List.copyOf(built);
+            groups = List.copyOf(built);
             this.viewerContainersCache.put(
                viewerId,
                new CachedViewerContainers(
                   world.getUID(), viewerLocation.getX(), viewerLocation.getY(), viewerLocation.getZ(),
-                  this.containerVersion, hideEverywhere, maxDistance, containers
+                  this.containerVersion, hideEverywhere, maxDistance, groups
                )
             );
          }
 
-         if (!containers.isEmpty() && AntiEspInvalidation.affectsAnyContainer(eyePoint, containers, relevant)) {
+         if (!groups.isEmpty() && AntiEspInvalidation.affectsAnyGroup(eyePoint, groups, relevant)) {
             this.pendingInvalidation.add(viewerId);
          }
       }
@@ -820,7 +825,7 @@ public final class AntiEspManager implements Listener {
       long version,
       boolean hideEverywhere,
       double maxDistance,
-      List<AntiEspInvalidation.Box> boxes
+      List<AntiEspInvalidation.Group> groups
    ) {
       boolean matches(UUID worldId, double x, double y, double z, long version, boolean hideEverywhere, double maxDistance) {
          if (!this.worldId.equals(worldId)

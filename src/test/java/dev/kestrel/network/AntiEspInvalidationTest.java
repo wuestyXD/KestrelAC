@@ -40,6 +40,19 @@ class AntiEspInvalidationTest {
    }
 
    @Test
+   void chunkGroupsUseTheSameConservativeDecision() {
+      AntiEspInvalidation.Group group = AntiEspInvalidation.Group.of(
+         List.of(CHEST, AntiEspInvalidation.Box.ofBlock(11, 0, 0))
+      );
+      assertTrue(AntiEspInvalidation.affectsAnyGroup(
+         EYE, List.of(group), List.of(new AntiEspInvalidation.BlockPoint(5, 0, 0))
+      ));
+      assertFalse(AntiEspInvalidation.affectsAnyGroup(
+         EYE, List.of(group), List.of(new AntiEspInvalidation.BlockPoint(5, 6, 5))
+      ));
+   }
+
+   @Test
    void emptyContainerSetNeedsNoInvalidation() {
       assertFalse(AntiEspInvalidation.affectsAnyContainer(
          EYE, List.of(), List.of(new AntiEspInvalidation.BlockPoint(5, 0, 0))

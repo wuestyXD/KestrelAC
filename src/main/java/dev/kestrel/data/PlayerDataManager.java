@@ -7,10 +7,9 @@ import dev.kestrel.ml.LearningEngine;
 import dev.kestrel.ml.SessionFeatures;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Location;
@@ -138,7 +137,7 @@ public class PlayerDataManager implements Listener {
    }
 
    private void invalidateSnapshotBlocks(World world, List<Block> blocks) {
-      if (blocks.isEmpty()) {
+      if (world == null || blocks.isEmpty()) {
          return;
       }
 
@@ -150,16 +149,17 @@ public class PlayerDataManager implements Listener {
          return;
       }
 
-      Set<Long> chunks = new HashSet<>();
+      Map<Long, List<Block>> byChunk = new HashMap<>();
       for (Block block : blocks) {
-         addBlockChunk(chunks, block);
+         if (block == null || block.getWorld() == null || !block.getWorld().getUID().equals(world.getUID())) {
+            continue;
+         }
+
+         long key = chunkKey(block.getX() >> 4, block.getZ() >> 4);
+         byChunk.computeIfAbsent(key, ignored -> new ArrayList<>()).add(block);
       }
 
-      this.invalidateSnapshotChunks(world, chunks);
-   }
-
-   private void invalidateSnapshotChunks(World world, Set<Long> changedChunks) {
-      if (world == null || changedChunks.isEmpty()) {
+      if (byChunk.isEmpty()) {
          return;
       }
 
@@ -169,10 +169,20 @@ public class PlayerDataManager implements Listener {
          int playerChunkZ = location.getBlockZ() >> 4;
          boolean affected = false;
          for (int dx = -1; dx <= 1 && !affected; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-               if (changedChunks.contains(chunkKey(playerChunkX + dx, playerChunkZ + dz))) {
-                  affected = true;
-                  break;
+            for (int dz = -1; dz <= 1 && !affected; dz++) {
+               List<Block> chunkBlocks = byChunk.get(chunkKey(playerChunkX + dx, playerChunkZ + dz));
+               if (chunkBlocks == null) {
+                  continue;
+               }
+
+               for (Block block : chunkBlocks) {
+                  double bx = block.getX() + 0.5 - location.getX();
+                  double by = block.getY() + 0.5 - location.getY();
+                  double bz = block.getZ() + 0.5 - location.getZ();
+                  if (bx * bx + by * by + bz * bz <= 9.0) {
+                     affected = true;
+                     break;
+                  }
                }
             }
          }
@@ -187,12 +197,6 @@ public class PlayerDataManager implements Listener {
       PlayerData data = this.playerDataMap.get(player.getUniqueId());
       if (data != null) {
          data.invalidateBlockSnapshot();
-      }
-   }
-
-   private static void addBlockChunk(Set<Long> chunks, Block block) {
-      if (block != null && block.getWorld() != null) {
-         chunks.add(chunkKey(block.getX() >> 4, block.getZ() >> 4));
       }
    }
 
