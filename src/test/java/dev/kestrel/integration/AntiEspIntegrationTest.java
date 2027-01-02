@@ -9,11 +9,16 @@ import be.seeseemelk.mockbukkit.ServerMock;
 import dev.kestrel.KestrelAC;
 import dev.kestrel.network.AntiEspManager;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import org.bukkit.block.Block;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -137,6 +142,38 @@ class AntiEspIntegrationTest {
       this.placeBlock(5, 65, 0, Material.CHEST);
       this.tick(5);
       assertEquals(1, this.manager.hiddenBlockCount());
+   }
+
+   @Test
+   void disabledAntiEspIgnoresBlockEventsAndDoesNotLeakPendingChanges() throws Exception {
+      File configFile = new File(this.plugin.getDataFolder(), "config.yml");
+      YamlConfiguration yaml = YamlConfiguration.loadConfiguration(configFile);
+      yaml.set("anticheat.anti-esp.enabled", false);
+      yaml.save(configFile);
+      this.plugin.getKestrelConfig().reload();
+      this.tick(5);
+      assertEquals(0, this.manager.pendingBlockChangeCount());
+
+      Block broken = this.world.getBlockAt(10, 65, 10);
+      broken.setType(Material.STONE);
+      this.server.getPluginManager().callEvent(new BlockBreakEvent(broken, this.player));
+      Block brokenContainer = this.world.getBlockAt(12, 65, 10);
+      brokenContainer.setType(Material.CHEST);
+      this.server.getPluginManager().callEvent(new BlockBreakEvent(brokenContainer, this.player));
+
+      List<Block> explosion = new ArrayList<>();
+      for (int i = 0; i < 20; i++) {
+         Block block = this.world.getBlockAt(20 + i % 5, 65, 10 + i / 5);
+         block.setType(Material.STONE);
+         explosion.add(block);
+      }
+
+      this.server.getPluginManager().callEvent(new BlockExplodeEvent(this.world.getBlockAt(20, 65, 10), explosion, 1.0F));
+      assertEquals(0, this.manager.pendingBlockChangeCount());
+      this.tick(5);
+      assertEquals(0, this.manager.pendingBlockChangeCount());
+      assertEquals(0, this.manager.indexedContainerCount());
+      assertEquals(0, this.manager.hiddenBlockCount());
    }
 
    @Test

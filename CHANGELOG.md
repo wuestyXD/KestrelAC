@@ -19,7 +19,7 @@
 - Cave and container visibility updates triggered by TNT/creeper explosions, falling blocks, pistons, buckets, liquids, growth, structure growth and ice/snow changes.
 
 ### Anti-ESP and freecam caves
-- Disabling Anti-ESP or cave hiding restores visible blocks and clears viewer caches, eye state, pending queues and in-flight scans, so re-enabling after a reload recomputes visibility even for stationary players.
+- Disabling Anti-ESP or cave hiding restores visible blocks and clears viewer caches, eye state, pending queues and in-flight scans, so re-enabling after a reload recomputes visibility even for stationary players. While Anti-ESP is disabled, block and explosion events are ignored and pending block changes are cleared every update, preventing memory buildup on long-running servers.
 - Anti-ESP caches per-viewer state and queues block changes for the next update tick, coalescing building bursts into one geometry pass. A viewer is invalidated only when a changed block intersects a sight segment from the eye to the container center or any box corner sample used by `OcclusionUtil`. A conservative cone/sphere prefilter skips unrelated containers and nearby container boxes are cached per viewer until the container index, mode, distance or viewer position changes. Inventory container changes and chunk loads use targeted invalidation; forced refresh is throttled to once per second per viewer.
 - Cave visibility queues track membership alongside ordering, clean both on chunk unload, prune and chunk rescans, and never clear unrelated viewers' progress.
 - Newly scanned cave candidates are enqueued immediately for nearby viewers instead of waiting for the current queue to drain.

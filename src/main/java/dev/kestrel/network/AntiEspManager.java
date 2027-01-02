@@ -184,6 +184,10 @@ public final class AntiEspManager implements Listener {
 
    @EventHandler
    public void onBlockBreak(BlockBreakEvent event) {
+      if (!this.plugin.getKestrelConfig().isAntiEspEnabled()) {
+         return;
+      }
+
       Block block = event.getBlock();
       boolean removedContainer = this.removeIndexed(block);
       if (removedContainer) {
@@ -204,7 +208,7 @@ public final class AntiEspManager implements Listener {
    }
 
    private void handleExplosion(Collection<Block> blocks) {
-      if (blocks.isEmpty()) {
+      if (!this.plugin.getKestrelConfig().isAntiEspEnabled() || blocks.isEmpty()) {
          return;
       }
 
@@ -261,7 +265,7 @@ public final class AntiEspManager implements Listener {
    }
 
    private void queueBlockChange(Location location) {
-      if (location == null || location.getWorld() == null) {
+      if (location == null || location.getWorld() == null || !this.plugin.getKestrelConfig().isAntiEspEnabled()) {
          return;
       }
 
@@ -502,6 +506,7 @@ public final class AntiEspManager implements Listener {
       }
 
       if (!this.plugin.getKestrelConfig().isAntiEspEnabled()) {
+         this.pendingBlockChanges.clear();
          if (!this.disabledReset) {
             if (!this.hidden.isEmpty()) {
                this.restoreAll();
