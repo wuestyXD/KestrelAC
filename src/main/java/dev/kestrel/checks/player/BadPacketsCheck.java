@@ -21,4 +21,15 @@ public final class BadPacketsCheck extends BaseCheck {
          this.flag(player, data, violation, 5);
       }
    }
+
+   public void checkAttackEntityId(Player player, PlayerData data, int entityId) {
+      if (!this.isEnabled("badpackets")) {
+         return;
+      }
+
+      String violation = PacketValidator.entityIdViolation(entityId);
+      if (violation != null) {
+         this.flag(player, data, violation, 3);
+      }
+   }
 }

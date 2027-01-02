@@ -591,6 +591,7 @@ public class PacketManager {
                this.badPackets.check(player, data, invalid.x(), invalid.y(), invalid.z(), invalid.yaw(), invalid.pitch());
             } else if (action instanceof AttackAction attack) {
                data.setPing(player.getPing());
+               this.badPackets.checkAttackEntityId(player, data, attack.entityId());
                this.killAura.checkAttack(player, data, attack.entityId());
                this.reach.checkAttack(player, data, attack.entityId());
                if (this.plugin.getScriptManager() != null) {

@@ -21,6 +21,9 @@
 - The neural model also requires real samples before it is shown as trusted; synthetic pretraining was removed and the saved model stores the real sample count.
 - `auto-train-legit` is disabled by default to avoid skewing the legit class on new installs.
 
+### Protocol
+- BadPackets also flags negative attack entity ids.
+
 ### Tests
 - Updated learning engine tests for real-session trust semantics.
 - Extracted algorithm config validation into `ConfigValidator` and added unit tests for all warning branches.

@@ -26,4 +26,11 @@ class PacketValidatorTest {
       assertNotNull(PacketValidator.movementViolation(4.0E7, 64.0, 0.0, 0.0F, 0.0F));
       assertEquals("pitch=120.00", PacketValidator.movementViolation(0.0, 64.0, 0.0, 0.0F, 120.0F));
    }
+
+   @Test
+   void rejectsNegativeAttackEntityId() {
+      assertNull(PacketValidator.entityIdViolation(0));
+      assertNull(PacketValidator.entityIdViolation(42));
+      assertEquals("entityId=-7", PacketValidator.entityIdViolation(-7));
+   }
 }

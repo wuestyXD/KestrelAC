@@ -23,4 +23,12 @@ public final class PacketValidator {
 
       return null;
    }
+
+   public static String entityIdViolation(int entityId) {
+      if (entityId < 0) {
+         return "entityId=" + entityId;
+      }
+
+      return null;
+   }
 }

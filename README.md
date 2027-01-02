@@ -4,7 +4,7 @@ Anticheat plugin for Paper, Purpur and compatible Bukkit forks. Checks movement,
 
 ## Requirements
 
-- Paper or Purpur 1.20.1+ (including 1.21.x and 26.x builds)
+- Paper or Purpur, built against the 1.20.1 API and tested on Paper 26.3. Older 1.20.1-1.21.x builds are not covered by automated integration tests yet
 - Java 17 or newer
 - ProtocolLib for packet checks. Without it the plugin still loads, anti-ESP and wall visibility work, packet checks stay off.
 
