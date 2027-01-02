@@ -42,6 +42,7 @@ public class KestrelConfig {
       boolean hadChecksFile = checksFile.exists();
       int legacyConfigVersion = ConfigMerger.readConfigVersion(configFile);
       int legacyChecksVersion = ConfigMerger.readChecksVersion(checksFile);
+      int legacyAlgorithmsVersion = ConfigMerger.readAlgorithmsVersion(algorithmsFile);
 
       YamlConfiguration defaultConfig = this.loadDefaults("config.yml");
       YamlConfiguration defaultChecks = this.loadDefaults("checks.yml");
@@ -55,6 +56,10 @@ public class KestrelConfig {
 
       this.checks = this.loadUser("checks.yml", checksFile, defaultChecks);
       this.algorithms = this.loadUser("algorithms.yml", algorithmsFile, defaultAlgorithms);
+      if (legacyAlgorithmsVersion < 6) {
+         this.algorithms.set("engine.config-version", legacyAlgorithmsVersion);
+      }
+
       this.punishments = this.loadUser("punishments.yml", punishmentsFile, defaultPunishments);
 
       boolean configChanged = false;
@@ -369,7 +374,15 @@ public class KestrelConfig {
       }
 
       if (engineConfigVersion < 5) {
-         this.algorithms.set("engine.config-version", 5);
+         algorithmsChanged = true;
+      }
+
+      if (engineConfigVersion < 6) {
+         if (this.algorithms.getInt("engine.min-samples", 20) == 100) {
+            this.algorithms.set("engine.min-samples", 20);
+         }
+
+         this.algorithms.set("engine.config-version", 6);
          algorithmsChanged = true;
       }
 
@@ -441,7 +454,7 @@ public class KestrelConfig {
    }
 
    public int getLearningMinSamples() {
-      return this.algorithms.getInt("engine.min-samples", 100);
+      return this.algorithms.getInt("engine.min-samples", 20);
    }
 
    public List<String> getEngineAlgorithms() {

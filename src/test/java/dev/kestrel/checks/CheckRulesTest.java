@@ -33,4 +33,12 @@ class CheckRulesTest {
       assertEquals(50L, CheckRules.regenMinIntervalMs(350L, 4));
       assertEquals(50L, CheckRules.regenMinIntervalMs(350L, 10));
    }
+
+   @Test
+   void phaseHeightUsesPoseAndFallsBackToStanding() {
+      assertEquals(0.6, CheckRules.phaseHeight(1.8, true), 1.0E-9);
+      assertEquals(1.5, CheckRules.phaseHeight(1.5, false), 1.0E-9);
+      assertEquals(1.8, CheckRules.phaseHeight(0.0, false), 1.0E-9);
+      assertEquals(1.8, CheckRules.phaseHeight(Double.NaN, false), 1.0E-9);
+   }
 }

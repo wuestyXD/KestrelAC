@@ -2,6 +2,7 @@ package dev.kestrel.checks.movement;
 
 import dev.kestrel.KestrelAC;
 import dev.kestrel.checks.BaseCheck;
+import dev.kestrel.checks.CheckRules;
 import dev.kestrel.data.PlayerData;
 import dev.kestrel.prediction.CollisionPredictor;
 import org.bukkit.GameMode;
@@ -10,6 +11,7 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Pose;
 import org.bukkit.util.BoundingBox;
 
 public class PhaseCheck extends BaseCheck {
@@ -39,12 +41,17 @@ public class PhaseCheck extends BaseCheck {
          return;
       }
 
-      if (player.isInWater() || player.isInLava() || player.isClimbing()) {
+      if (player.isInWater()
+         || player.isInLava()
+         || player.isClimbing()
+         || player.isSwimming()
+         || player.getPose() == Pose.SWIMMING
+         || player.getPose() == Pose.FALL_FLYING) {
          data.setPhaseTicks(0);
          return;
       }
 
-      String inside = this.solidBlockInHitbox(to);
+      String inside = this.solidBlockInHitbox(player, to);
       if (inside == null) {
          data.setPhaseTicks(0);
          return;
@@ -58,32 +65,36 @@ public class PhaseCheck extends BaseCheck {
       }
    }
 
-   private String solidBlockInHitbox(Location location) {
+   private String solidBlockInHitbox(Player player, Location location) {
       World world = location.getWorld();
       if (world == null) {
          return null;
       }
 
+      double height = CheckRules.phaseHeight(player.getHeight(), player.isSwimming() || player.getPose() == Pose.SWIMMING);
+      double halfWidth = Math.max(0.1, (player.getWidth() > 0.0 ? player.getWidth() * 0.5 : 0.3) - 0.001);
+      double minY = location.getY() + 0.001;
+      double maxY = location.getY() + Math.max(0.2, height - 0.001);
       BoundingBox playerBox = new BoundingBox(
-         location.getX() - HALF_WIDTH, location.getY() + 0.001, location.getZ() - HALF_WIDTH,
-         location.getX() + HALF_WIDTH, location.getY() + 1.801, location.getZ() + HALF_WIDTH
+         location.getX() - halfWidth, minY, location.getZ() - halfWidth,
+         location.getX() + halfWidth, maxY, location.getZ() + halfWidth
       );
-      int minX = (int)Math.floor(location.getX() - HALF_WIDTH);
-      int maxX = (int)Math.floor(location.getX() + HALF_WIDTH);
-      int minY = (int)Math.floor(location.getY() + 0.001);
-      int maxY = (int)Math.floor(location.getY() + 1.801);
-      int minZ = (int)Math.floor(location.getZ() - HALF_WIDTH);
-      int maxZ = (int)Math.floor(location.getZ() + HALF_WIDTH);
+      int minX = (int)Math.floor(playerBox.getMinX());
+      int maxX = (int)Math.floor(playerBox.getMaxX());
+      int minBlockY = (int)Math.floor(minY);
+      int maxBlockY = (int)Math.floor(maxY);
+      int minZ = (int)Math.floor(playerBox.getMinZ());
+      int maxZ = (int)Math.floor(playerBox.getMaxZ());
       for (int x = minX; x <= maxX; x++) {
-         for (int y = minY; y <= maxY; y++) {
+         for (int y = minBlockY; y <= maxBlockY; y++) {
             for (int z = minZ; z <= maxZ; z++) {
-               Block block = world.getBlockAt(x, y, z);
-               Material material = block.getType();
-               if (material.isAir() || this.isSoftPassable(material)) {
+               if (!playerBox.overlaps(new BoundingBox(x, y, z, x + 1, y + 1, z + 1))) {
                   continue;
                }
 
-               if (!playerBox.overlaps(new BoundingBox(x, y, z, x + 1, y + 1, z + 1))) {
+               Block block = world.getBlockAt(x, y, z);
+               Material material = block.getType();
+               if (material.isAir() || this.isSoftPassable(material)) {
                   continue;
                }
 

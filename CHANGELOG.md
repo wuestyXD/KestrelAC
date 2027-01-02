@@ -18,6 +18,16 @@
 - Flight prediction now clamps the expected vertical move against block collision shapes when an offset looks suspicious, so slabs, ceilings and partial blocks do not require flagging to get collision compensation.
 - Phase checks the full player hitbox against actual block collision shapes instead of only material names, so open doors, trapdoors, fences and partial blocks use their real shapes.
 
+### Review fixes 2
+- Phase now uses the player's current pose width/height (crawling/swimming included), skips swimming and fall-flying poses, and checks the box bounds before reading block collision shapes.
+- Added `CheckRules.phaseHeight` test coverage for normal, crouched, swimming and invalid heights.
+- NetworkAlgorithm readiness and `CombatEngine.predict` now use the same trusted check that requires processed samples from both classes.
+- Auto-training legit sessions is capped relative to labeled cheat sessions (`legit <= cheat * 2 + 20`) so legit data cannot swamp the training set; added `LearningBalanceTest`.
+- Fresh `algorithms.yml` uses `min-samples: 20`; config version 6 lowers the old default 100 to 20 while keeping custom values.
+- Anti-ESP cache invalidation is now targeted to viewers near the changed block instead of bumping one global index for every block change.
+- Cave hiding clears visibility queues only for viewers near changed blocks/chunks, so breaking a wall updates hidden blocks behind it without waiting for a global refill.
+- Config version readers no longer hardcode old defaults for missing files; legacy `config.yml` + legacy checks migration now applies version 1 checks migration when `checks.yml` is absent.
+
 ### Review fixes
 - Fixed legacy config migration order: `checks.yml` is no longer pre-created before `KestrelConfig`, and old config versions are read before defaults are merged so versioned migrations actually run.
 - Added migration tests for copying old `anticheat.checks` values into fresh and existing `checks.yml` and for reading legacy config versions.

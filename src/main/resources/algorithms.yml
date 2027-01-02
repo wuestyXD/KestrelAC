@@ -3,7 +3,7 @@
 
 engine:
   # Версия для автоматических миграций. Вручную не менять.
-  config-version: 5
+  config-version: 6
 
   # CHECKS = только проверки, LEARNING = проверки + обучаемая модель, HYBRID = оба режима.
   mode: HYBRID
@@ -12,7 +12,7 @@ engine:
   memory-limit-mb: 1024
 
   # Сколько сессий каждого класса (cheat и legit) нужно, чтобы модель считалась обученной.
-  min-samples: 100
+  min-samples: 20
 
   # Встроенные и скриптовые алгоритмы. gaussian - базовый гауссиан.
   # Свои алгоритмы кладутся в plugins/KestrelAC/scripts/algorithms и добавляются сюда по id.

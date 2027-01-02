@@ -89,8 +89,8 @@ public class CombatEngine {
    }
 
    public PredictionResult predict(PlayerData data) {
-      if (this.totalSamples < 30) {
-         return new PredictionResult(false, 0.5, "Training (" + this.totalSamples + "/30)");
+      if (!this.isTrusted()) {
+         return new PredictionResult(false, 0.5, "Training (" + this.totalSamples + "/" + MIN_TRUST + ")");
       }
 
       double[] probs;

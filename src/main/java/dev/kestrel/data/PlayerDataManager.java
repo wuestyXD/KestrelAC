@@ -1,6 +1,7 @@
 package dev.kestrel.data;
 
 import dev.kestrel.KestrelAC;
+import dev.kestrel.ml.LearningBalance;
 import java.util.Collection;
 import java.util.Map;
 import java.util.UUID;
@@ -58,6 +59,10 @@ public class PlayerDataManager implements Listener {
       } else if (
          this.plugin.getKestrelConfig().isAutoTrainLegit()
             && this.plugin.getKestrelConfig().isLearnFromMistakes()
+            && (this.plugin.getLearningEngine() == null
+               || LearningBalance.shouldAutoTrainLegit(
+                  this.plugin.getLearningEngine().legitSessions(), this.plugin.getLearningEngine().cheatSessions()
+               ))
             && !data.isFlagged()
             && data.getTotalViolations() <= 2
             && System.currentTimeMillis() - data.getJoinTime() >= 120000L

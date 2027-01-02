@@ -21,4 +21,12 @@ public final class CheckRules {
       long expectedMs = Math.max(50L, ticks * 50L - 100L);
       return Math.min(configuredMinMs, expectedMs);
    }
+
+   public static double phaseHeight(double serverHeight, boolean swimming) {
+      if (swimming) {
+         return 0.6;
+      }
+
+      return Double.isFinite(serverHeight) && serverHeight > 0.1 ? serverHeight : 1.8;
+   }
 }

@@ -90,7 +90,7 @@ class ConfigMergerTest {
    @Test
    void readsLegacyConfigVersionBeforeDefaultsAreMerged(@TempDir Path dir) throws Exception {
       File missing = new File(dir.toFile(), "missing.yml");
-      assertEquals(8, ConfigMerger.readConfigVersion(missing));
+      assertEquals(9, ConfigMerger.readConfigVersion(missing));
       File legacy = new File(dir.toFile(), "legacy.yml");
       YamlConfiguration old = yaml("anticheat:\n  debug: true\n");
       old.save(legacy);
@@ -103,7 +103,7 @@ class ConfigMergerTest {
    @Test
    void migratesChecksVersionTwoDefaults(@TempDir Path dir) throws Exception {
       File missing = new File(dir.toFile(), "checks.yml");
-      assertEquals(2, ConfigMerger.readChecksVersion(missing));
+      assertEquals(1, ConfigMerger.readChecksVersion(missing));
       File legacy = new File(dir.toFile(), "checks.yml");
       yaml("config-version: 1\nchecks:\n  autoarmor:\n    enabled: true\n").save(legacy);
       assertEquals(1, ConfigMerger.readChecksVersion(legacy));
@@ -113,5 +113,16 @@ class ConfigMergerTest {
       assertFalse(root.getBoolean("checks.autoarmor.enabled"));
       assertEquals(2, root.getInt("config-version"));
       assertFalse(ConfigMerger.migrateChecksConfig(root, 2));
+   }
+
+   @Test
+   void readsLegacyAlgorithmsVersion(@TempDir Path dir) throws Exception {
+      File missing = new File(dir.toFile(), "algorithms.yml");
+      assertEquals(6, ConfigMerger.readAlgorithmsVersion(missing));
+      File legacy = new File(dir.toFile(), "algorithms.yml");
+      yaml("engine:\n  config-version: 5\n").save(legacy);
+      assertEquals(5, ConfigMerger.readAlgorithmsVersion(legacy));
+      yaml("engine:\n  mode: HYBRID\n").save(legacy);
+      assertEquals(1, ConfigMerger.readAlgorithmsVersion(legacy));
    }
 }

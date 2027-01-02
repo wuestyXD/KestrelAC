@@ -298,6 +298,7 @@ public final class FreecamCaveManager implements Listener {
                   this.restoreRemovedCandidates(finished.worldId, removed);
                }
             }
+            this.invalidateViewersNear(this.scanJob.world, (finished.chunkX << 4) + 8, (finished.chunkZ << 4) + 8);
             this.scanJob = null;
          }
       }
@@ -813,7 +814,24 @@ public final class FreecamCaveManager implements Listener {
          }
       }
 
-      this.viewerEyeState.clear();
+      this.invalidateViewersNear(world, x, z);
+   }
+
+   private void invalidateViewersNear(World world, int blockX, int blockZ) {
+      if (world == null) {
+         return;
+      }
+
+      double maxDistance = this.plugin.getKestrelConfig().getAntiEspCaveMaxDistance();
+      double maxSq = maxDistance * maxDistance;
+      for (Player viewer : world.getPlayers()) {
+         double dx = viewer.getLocation().getX() - blockX;
+         double dz = viewer.getLocation().getZ() - blockZ;
+         if (dx * dx + dz * dz <= maxSq) {
+            this.viewerQueues.remove(viewer.getUniqueId());
+            this.viewerEyeState.remove(viewer.getUniqueId());
+         }
+      }
    }
 
    private boolean isUndergroundCandidate(World world, int x, int y, int z) {

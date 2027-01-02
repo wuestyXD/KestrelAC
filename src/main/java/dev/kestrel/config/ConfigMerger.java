@@ -107,7 +107,7 @@ public final class ConfigMerger {
 
    public static int readConfigVersion(File file) {
       if (file == null || !file.isFile()) {
-         return 8;
+         return 9;
       }
 
       try {
@@ -122,7 +122,7 @@ public final class ConfigMerger {
 
    public static int readChecksVersion(File file) {
       if (file == null || !file.isFile()) {
-         return 2;
+         return 1;
       }
 
       try {
@@ -143,5 +143,20 @@ public final class ConfigMerger {
       root.set("checks.autoarmor.enabled", false);
       root.set("config-version", 2);
       return true;
+   }
+
+   public static int readAlgorithmsVersion(File file) {
+      if (file == null || !file.isFile()) {
+         return 6;
+      }
+
+      try {
+         YamlConfiguration raw = new YamlConfiguration();
+         raw.options().parseComments(true);
+         raw.load(file);
+         return raw.getInt("engine.config-version", 1);
+      } catch (Exception exception) {
+         return 1;
+      }
    }
 }

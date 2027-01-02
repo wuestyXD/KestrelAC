@@ -40,7 +40,6 @@ public final class AntiEspManager implements Listener {
    private final Map<UUID, Long> lastResend = new ConcurrentHashMap<>();
    private final Map<UUID, Long> lastViewerChunk = new ConcurrentHashMap<>();
    private final Map<UUID, ViewerState> viewerStates = new ConcurrentHashMap<>();
-   private long indexVersion = 0L;
    private volatile Material replacement;
    private volatile BlockData replacementData;
    private volatile boolean hideChests;
@@ -103,7 +102,6 @@ public final class AntiEspManager implements Listener {
          }
 
          if (keys.add(BlockLocation.from(block))) {
-            this.indexVersion++;
          }
       }
    }
@@ -120,7 +118,6 @@ public final class AntiEspManager implements Listener {
 
       Set<BlockLocation> removed = worldIndex.remove(chunkKey(chunk.getX(), chunk.getZ()));
       if (removed != null && !removed.isEmpty()) {
-         this.indexVersion++;
          for (Set<BlockLocation> viewerHidden : this.hidden.values()) {
             viewerHidden.removeAll(removed);
          }
@@ -131,6 +128,7 @@ public final class AntiEspManager implements Listener {
    public void onChunkLoad(ChunkLoadEvent event) {
       if (this.plugin.getKestrelConfig().isAntiEspEnabled()) {
          this.indexChunk(event.getChunk());
+         this.invalidateNear(new Location(event.getWorld(), (event.getChunk().getX() << 4) + 8, 64.0, (event.getChunk().getZ() << 4) + 8));
       }
    }
 
@@ -143,7 +141,7 @@ public final class AntiEspManager implements Listener {
    public void onBlockPlace(BlockPlaceEvent event) {
       if (this.plugin.getKestrelConfig().isAntiEspEnabled()) {
          this.addIndexed(event.getBlockPlaced());
-         this.indexVersion++;
+         this.invalidateNear(event.getBlockPlaced().getLocation());
       }
    }
 
@@ -160,14 +158,13 @@ public final class AntiEspManager implements Listener {
       Map<Long, Set<BlockLocation>> worldIndex = this.containersByWorld.computeIfAbsent(block.getWorld().getUID(), key -> new ConcurrentHashMap<>());
       long chunkKey = chunkKey(block.getX() >> 4, block.getZ() >> 4);
       if (worldIndex.computeIfAbsent(chunkKey, key -> new HashSet<>()).add(BlockLocation.from(block))) {
-         this.indexVersion++;
       }
    }
 
    @EventHandler
    public void onBlockBreak(BlockBreakEvent event) {
       this.removeIndexed(event.getBlock());
-      this.indexVersion++;
+      this.invalidateNear(event.getBlock().getLocation());
    }
 
    @EventHandler
@@ -176,7 +173,6 @@ public final class AntiEspManager implements Listener {
          this.removeIndexed(block);
       }
 
-      this.indexVersion++;
    }
 
    @EventHandler
@@ -185,13 +181,12 @@ public final class AntiEspManager implements Listener {
          this.removeIndexed(block);
       }
 
-      this.indexVersion++;
    }
 
    @EventHandler
    public void onEntityChangeBlock(EntityChangeBlockEvent event) {
       if (this.plugin.getKestrelConfig().isAntiEspEnabled()) {
-         this.indexVersion++;
+         this.invalidateNear(event.getBlock().getLocation());
          this.scheduleContainerRefresh(event.getBlock().getLocation());
       }
    }
@@ -202,8 +197,10 @@ public final class AntiEspManager implements Listener {
          return;
       }
 
-      this.indexVersion++;
+      this.invalidateNear(event.getBlock().getLocation());
       for (Block block : event.getBlocks()) {
+         this.invalidateNear(block.getLocation());
+         this.invalidateNear(block.getRelative(event.getDirection()).getLocation());
          this.scheduleContainerRefresh(block.getLocation());
          this.scheduleContainerRefresh(block.getRelative(event.getDirection()).getLocation());
       }
@@ -215,10 +212,27 @@ public final class AntiEspManager implements Listener {
          return;
       }
 
-      this.indexVersion++;
+      this.invalidateNear(event.getBlock().getLocation());
       for (Block block : event.getBlocks()) {
+         this.invalidateNear(block.getLocation());
+         this.invalidateNear(block.getRelative(event.getDirection()).getLocation());
          this.scheduleContainerRefresh(block.getLocation());
          this.scheduleContainerRefresh(block.getRelative(event.getDirection()).getLocation());
+      }
+   }
+
+   private void invalidateNear(Location location) {
+      if (location == null || location.getWorld() == null) {
+         return;
+      }
+
+      double maxDistance = this.plugin.getKestrelConfig().getAntiEspMaxDistance();
+      double range = maxDistance <= 0.0 ? Double.MAX_VALUE : maxDistance + 16.0;
+      double rangeSq = range == Double.MAX_VALUE ? Double.MAX_VALUE : range * range;
+      for (Player player : location.getWorld().getPlayers()) {
+         if (rangeSq == Double.MAX_VALUE || player.getLocation().distanceSquared(location) <= rangeSq) {
+            this.viewerStates.remove(player.getUniqueId());
+         }
       }
    }
 
@@ -236,6 +250,8 @@ public final class AntiEspManager implements Listener {
          } else {
             this.removeIndexed(block);
          }
+
+         this.invalidateNear(copy);
       });
    }
 
@@ -261,7 +277,6 @@ public final class AntiEspManager implements Listener {
       }
 
       if (changed) {
-         this.indexVersion++;
       }
    }
 
@@ -277,7 +292,6 @@ public final class AntiEspManager implements Listener {
          this.restoreAll();
          this.containersByWorld.clear();
          this.viewerStates.clear();
-         this.indexVersion++;
          this.indexLoadedChunks();
       }
 
@@ -319,8 +333,7 @@ public final class AntiEspManager implements Listener {
       Location eye = viewer.getEyeLocation();
       org.bukkit.util.Vector direction = eye.getDirection();
       ViewerState previous = this.viewerStates.get(viewerId);
-      long version = this.indexVersion;
-      boolean needsRecompute = previous == null || !previous.worldId().equals(world.getUID()) || previous.version() != version;
+      boolean needsRecompute = previous == null || !previous.worldId().equals(world.getUID());
       if (!needsRecompute) {
          double dx = eye.getX() - previous.x();
          double dy = eye.getY() - previous.y();
@@ -387,7 +400,7 @@ public final class AntiEspManager implements Listener {
             }
          }
 
-         this.viewerStates.put(viewerId, new ViewerState(world.getUID(), eye.getX(), eye.getY(), eye.getZ(), direction.getX(), direction.getY(), direction.getZ(), version));
+         this.viewerStates.put(viewerId, new ViewerState(world.getUID(), eye.getX(), eye.getY(), eye.getZ(), direction.getX(), direction.getY(), direction.getZ()));
       }
 
       if (viewerHidden == null || viewerHidden.isEmpty()) {
@@ -481,7 +494,6 @@ public final class AntiEspManager implements Listener {
    public void refresh() {
       this.containersByWorld.clear();
       this.viewerStates.clear();
-      this.indexVersion++;
       this.indexLoadedChunks();
       this.restoreAll();
    }
@@ -523,7 +535,7 @@ public final class AntiEspManager implements Listener {
       return ((long)x << 32) ^ (z & 0xffffffffL);
    }
 
-   private record ViewerState(UUID worldId, double x, double y, double z, double dirX, double dirY, double dirZ, long version) {
+   private record ViewerState(UUID worldId, double x, double y, double z, double dirX, double dirY, double dirZ) {
    }
 
    private record BlockLocation(UUID worldId, int x, int y, int z) {

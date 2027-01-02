@@ -19,7 +19,7 @@ public final class NetworkAlgorithm implements DetectionAlgorithm {
 
    @Override
    public boolean isReady(PlayerData data) {
-      return this.plugin.getCombatEngine() != null && this.plugin.getCombatEngine().getTotalSamples() >= 30;
+      return this.plugin.getCombatEngine() != null && this.plugin.getCombatEngine().isTrusted();
    }
 
    @Override
