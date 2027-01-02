@@ -130,9 +130,11 @@ class LearningEngineTest {
    @Test
    void baselineWeightFadesAsRealSessionsGrow() {
       assertEquals(100.0, LearningEngine.baselineWeight(0, 0), 1.0E-9);
-      assertEquals(20.0, LearningEngine.baselineWeight(20, 20), 1.0E-9);
+      assertEquals(50.0, LearningEngine.baselineWeight(10, 10), 1.0E-9);
+      assertEquals(0.0, LearningEngine.baselineWeight(20, 20), 1.0E-9);
       assertEquals(100.0, LearningEngine.baselineWeight(100, 0), 1.0E-9);
-      assertTrue(LearningEngine.baselineWeight(100, 100) < 5.0);
-      assertTrue(LearningEngine.baselineWeight(20, 100) > LearningEngine.baselineWeight(100, 100));
+      assertEquals(0.0, LearningEngine.baselineWeight(100, 100), 1.0E-9);
+      assertEquals(0.0, LearningEngine.baselineWeight(5, 5, 0), 1.0E-9);
+      assertEquals(75.0, LearningEngine.baselineWeight(5, 5, 20), 1.0E-9);
    }
 }

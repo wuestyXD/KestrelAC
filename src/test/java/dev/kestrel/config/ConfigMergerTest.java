@@ -90,7 +90,7 @@ class ConfigMergerTest {
    @Test
    void readsLegacyConfigVersionBeforeDefaultsAreMerged(@TempDir Path dir) throws Exception {
       File missing = new File(dir.toFile(), "missing.yml");
-      assertEquals(9, ConfigMerger.readConfigVersion(missing));
+      assertEquals(10, ConfigMerger.readConfigVersion(missing));
       File legacy = new File(dir.toFile(), "legacy.yml");
       YamlConfiguration old = yaml("anticheat:\n  debug: true\n");
       old.save(legacy);

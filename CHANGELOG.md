@@ -2,80 +2,39 @@
 
 ## 3.2.0
 
-### World updates
-- Anti-ESP and cave hiding now refresh tracked blocks after TNT/creeper explosions, falling blocks, pistons, buckets, liquid flow, block growth, structure growth and ice/snow fading.
-- Cave index now creates a chunk entry when a changed block becomes a new underground candidate.
+### Checks and packet handling
+- Phase checks the current player width/height, skips swimming and fall-flying poses, and tests actual shifted block collision shapes against the player box. Partial block shapes are cached per position and block data so ordinary movement does not query shapes every packet.
+- Scaffold flags fast underfoot placement when the look direction is far from the clicked block (`max-angle`, default 45 degrees) instead of using pitch alone.
+- KillAura rotation snap and multi-target burst checks are opt-in and disabled by default.
+- AutoArmor is disabled by default and uses armor change events with a short change window.
+- FastPlace counts real block placements and FastBreak ignores creative/spectator players.
+- AntiKnockback has configurable delay, max ping, required streak and streak reset time.
+- BadPackets flags negative attack entity ids; packet validation lives in `PacketValidator`.
+- Violation tracking moved to a synchronized ledger with isolated snapshots and clamped decay.
+- Prediction work is limited to one in-flight task per player, and pending flags are cleared on disable.
 
-### Performance
-- Block snapshot reads are cached per tick and block position instead of reading seven blocks for every movement packet.
-- Flight skips expensive foot collision scans when the block below is a full occluding block.
-- Cave index drops chunks farther than the configured radius from all players and clears their queued visibility checks.
-- Cave chunk requests and visibility queues are capped by the server view distance, so very large `cave-max-distance` values do not loop over unloaded chunk rings.
-- Cave visibility queues refresh after 2.5 blocks of eye movement, about 10 degrees of rotation or 5 seconds instead of every 1.5 blocks, 5 degrees or 1 second.
-- Anti-ESP caches per-viewer eye state and an index version, skipping container occlusion scans while the viewer and container index have not changed.
+### Prediction and physics
+- Flight clamps expected vertical movement against real collision shapes before flagging, with a fast foot-support path for full blocks.
+- Unexpected collision shifts are checked against shifted block shapes, so partial blocks and slabs behave correctly.
+- Cave and container visibility updates triggered by TNT/creeper explosions, falling blocks, pistons, buckets, liquids, growth, structure growth and ice/snow changes.
 
-### Physics
-- Flight prediction now clamps the expected vertical move against block collision shapes when an offset looks suspicious, so slabs, ceilings and partial blocks do not require flagging to get collision compensation.
-- Phase checks the full player hitbox against actual block collision shapes instead of only material names, so open doors, trapdoors, fences and partial blocks use their real shapes.
-
-### Review fixes 2
-- Phase now uses the player's current pose width/height (crawling/swimming included), skips swimming and fall-flying poses, and checks the box bounds before reading block collision shapes.
-- Added `CheckRules.phaseHeight` test coverage for normal, crouched, swimming and invalid heights.
-- NetworkAlgorithm readiness and `CombatEngine.predict` now use the same trusted check that requires processed samples from both classes.
-- Auto-training legit sessions is capped relative to labeled cheat sessions (`legit <= cheat * 2 + 20`) so legit data cannot swamp the training set; added `LearningBalanceTest`.
-- Fresh `algorithms.yml` uses `min-samples: 20`; config version 6 lowers the old default 100 to 20 while keeping custom values.
-- Anti-ESP cache invalidation is now targeted to viewers near the changed block instead of bumping one global index for every block change.
-- Cave hiding clears visibility queues only for viewers near changed blocks/chunks, so breaking a wall updates hidden blocks behind it without waiting for a global refill.
-- Config version readers no longer hardcode old defaults for missing files; legacy `config.yml` + legacy checks migration now applies version 1 checks migration when `checks.yml` is absent.
-
-### Review fixes 4
-- Freecam cave scanning now enqueues newly scanned chunk candidates directly for nearby viewers, so new caves and new chunks are hidden while older queue entries are still processing.
-- Viewer queues track their queued positions in a set, removing quadratic duplicate checks. Explosion/block batches invalidate affected viewers once per batch instead of once per block.
-- Anti-ESP forced refreshes from block changes are throttled to at most once per second per viewer, so dense building does not trigger a full container recheck every 5 ticks.
-- Anti-ESP chunk invalidation uses horizontal distance and pending per-viewer invalidation.
-- Pending prediction flags are cleared on plugin disable.
-- Added `LearningEngine.baselineWeight` decay test; ML baseline weight drops from 100 to 20 at 20/20 real sessions and below 5 at 100/100.
-
-### Review fixes 3
-- Freecam cave visibility no longer clears all viewer queues on every scanned chunk. Chunk scan completion leaves queues alone; structural block changes mark affected viewers for a later refill and push currently hidden blocks back to the front of their queue.
-- Fluid flow, block spread, fading, growth and buckets refresh only the block index without invalidating occlusion queues; placement, breaking, explosions, entity changes and pistons use the scoped invalidation.
-- Anti-ESP explosions, pistons and entity changes now invalidate only nearby viewers and only when the changed block can affect occlusion; chunk-load invalidation uses horizontal distance, and the empty `if (changed)` block was removed.
-- `LearningEngine` baseline weight now fades with real sessions (`100 / (1 + min(cheat, legit) / 5)`), with a test.
-- Auto-train balancing also applies in `CHECKS` mode via `CombatEngine` real sample counts; those counters are now atomic and exposed with getters.
-- Phase uses the player's current width/height, skips swimming/fall-flying poses and checks box overlap before block collision shapes. Added pose-height tests.
-- Prediction jobs in `BaseCheck` are limited to one in-flight task per player so flags with VL % 5 do not queue unbounded async work.
-
-### Review fixes
-- Fixed legacy config migration order: `checks.yml` is no longer pre-created before `KestrelConfig`, and old config versions are read before defaults are merged so versioned migrations actually run.
-- Added migration tests for copying old `anticheat.checks` values into fresh and existing `checks.yml` and for reading legacy config versions.
-- Scaffold now flags fast underfoot placement only when the look direction is far from the clicked block (`max-angle`, default 45 degrees), covering spoofed placements without flagging normal bridging by pitch alone.
-- KillAura rotation snap and multi-target burst checks are switchable and disabled by default (`snap-enabled`, `multi-target-enabled`).
-- AutoArmor is disabled by default and uses a short change window to catch staged armor swaps; checks.yml comments now match.
-- FastPlace counts real `BlockPlaceEvent` placements; FastBreak ignores creative and spectator players.
-- Anti-ESP default container distance is 64 blocks instead of unlimited.
-- CombatEngine feature extraction is synchronized and `lastPrediction` is volatile; code fallback defaults were aligned with checks.yml values.
-- Removed the duplicate unused AntiKnockbackCheck from PacketManager.
-- Fixed Phase block collision boxes missing the block coordinate shift; added a regression test for shifted boxes.
-- Added config migrations for checks version 2 (disable AutoArmor for old configs), config version 9 (64 block anti-ESP distance for old zero values), and preserved the real-session auto-train default.
-- CombatEngine trust now requires processed samples from both classes; model format version 4 persists both counts and has a unit test.
-- Anti-ESP increments its view cache version on wall placements, breaks, explosions, entity changes and pistons.
-- PacketManager uses PacketValidator instead of duplicate local bounds/rotation checks.
-- models keep auto-train-legit enabled by default again so real legit sessions can accumulate.
-
-### Checks
-- AntiKnockback now has configurable check delay, max ping, required streak and streak reset time; high-ping victims are skipped and old streaks expire.
-- Violation tracking moved to a synchronized ledger with isolated snapshots and clamped decay totals.
+### Anti-ESP and freecam caves
+- Anti-ESP caches per-viewer state and only invalidates a viewer when a changed block lies between the viewer's eye and a tracked container. Inventory container changes and chunk loads use targeted invalidation; forced refresh is throttled to once per second per viewer.
+- Cave visibility queues track membership alongside ordering, clean both on chunk unload, prune and chunk rescans, and never clear unrelated viewers' progress.
+- Newly scanned cave candidates are enqueued immediately for nearby viewers instead of waiting for the current queue to drain.
+- Occlusion changes request a throttled full visibility refresh for nearby viewers, so placing and breaking walls both update hidden blocks. Fluid flow, spread, growth and buckets only update the cave index.
+- Cave scan and check budgets respect the server view distance. Default `cave-checks-per-tick` is 80; config version 10 lowers the old default 200 while keeping custom values.
 
 ### Learning
-- The baseline priors no longer make the learning model trusted on their own. Real labeled sessions are required before predictions are used.
-- The neural model also requires real samples before it is shown as trusted; synthetic pretraining was removed and the saved model stores the real sample count.
+- Both the Gaussian session model and the neural model require real labeled sessions from both classes before reporting predictions; synthetic baselines or pretraining no longer make a model trusted.
+- The Gaussian baseline prior fades linearly with real sessions and reaches zero at `engine.min-samples` (default 20), so predictions are not permanently dominated by hardcoded priors. `algorithms.yml` version 6 updates the old default 100 to 20.
+- Neural sample counters are atomic and persisted separately in format 4. Training features are captured on the main thread before async training.
+- Auto-training keeps a 100-session initial legit buffer and limits further legit sessions relative to confirmed cheat sessions; the limit also applies in `CHECKS` mode through the neural engine counters.
 
-### Protocol
-- BadPackets also flags negative attack entity ids.
-
-### Tests
-- Updated learning engine tests for real-session trust semantics.
-- Extracted algorithm config validation into `ConfigValidator` and added unit tests for all warning branches.
+### Config and tests
+- Config is split into `config.yml`, `checks.yml`, `algorithms.yml` and `punishments.yml`; missing keys are restored with comments, broken YAML is backed up, and legacy `anticheat.checks` values migrate into `checks.yml`.
+- Versioned migrations cover config versions up to 10, checks version 2 and algorithms version 6; legacy version readers preserve old values before defaults are merged.
+- Tests cover Phase hitbox collision shapes, cave queue cleanup and refresh throttling, sightline invalidation geometry, baseline decay, learning balance, config migrations/validation, collision math, prediction trackers, packet validation and scripts.
 
 ## 3.1.0
 

@@ -171,7 +171,7 @@ plugins/KestrelAC/punishments.yml   # анимация fancy-ban и {duration}</
   cave-min-depth: 3            # ближе к поверхности не трогать
   cave-min-cover: 2            # минимум твёрдых блоков над пещерой
   cave-scan-columns-per-tick: 128
-  cave-checks-per-tick: 200</code></pre>
+  cave-checks-per-tick: 80</code></pre>
 <p>Фрикам не наказывается: клиенту просто не отправляют скрытое содержимое. Если на сервере мало TPS или много игроков, уменьшите <code>cave-scan-columns-per-tick</code> и <code>cave-checks-per-tick</code>, либо уменьшите <code>cave-max-distance</code>. После правок: <code>/kestrel reload</code>.</p>
 <h3>Скрытие за стенами</h3>
 <p>Игрок и его ник остаются видимыми за стеной, но броня и предметы в руках скрываются, пока нет линии обзора. Когда игрок выходит из-за угла, экипировка возвращается сразу, с предсказанием на один тик. Настройки в <code>wall-visibility</code>: <code>max-distance</code>, <code>interval-ticks</code>, <code>occlude-glass</code>.</p>

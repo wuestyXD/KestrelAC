@@ -108,14 +108,26 @@ public class CombatEngine {
       return new PredictionResult(cheating, 1.0 - cheatProb, String.format("%.4f", 1.0 - cheatProb));
    }
 
+   public double[] snapshotFeatures(PlayerData data) {
+      return this.extractFeatures(data);
+   }
+
    public void trainOnCheat(PlayerData data) {
+      this.trainOnCheat(this.extractFeatures(data));
+   }
+
+   public void trainOnCheat(double[] features) {
       this.realCheatSamples.incrementAndGet();
-      this.addSample(this.extractFeatures(data), 1);
+      this.addSample(features, 1);
    }
 
    public void trainOnLegit(PlayerData data) {
+      this.trainOnLegit(this.extractFeatures(data));
+   }
+
+   public void trainOnLegit(double[] features) {
       this.realLegitSamples.incrementAndGet();
-      this.addSample(this.extractFeatures(data), 0);
+      this.addSample(features, 0);
    }
 
    private void trainRaw(double[] features, int label) {

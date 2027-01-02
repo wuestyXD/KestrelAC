@@ -5,17 +5,26 @@ import dev.kestrel.checks.BaseCheck;
 import dev.kestrel.checks.CheckRules;
 import dev.kestrel.data.PlayerData;
 import dev.kestrel.prediction.CollisionPredictor;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Pose;
 import org.bukkit.util.BoundingBox;
 
 public class PhaseCheck extends BaseCheck {
    private static final double HALF_WIDTH = 0.299;
+   private static final int MAX_SHAPE_CACHE = 512;
+   private static final long SHAPE_CACHE_MS = 1000L;
+   private final Map<ShapeKey, CachedShape> shapeCache = new HashMap<>();
 
    public PhaseCheck(KestrelAC plugin) {
       super(plugin, "Phase", "Movement");
@@ -66,13 +75,21 @@ public class PhaseCheck extends BaseCheck {
    }
 
    private String solidBlockInHitbox(Player player, Location location) {
+      World world = location.getWorld();
+      if (world == null) {
+         return null;
+      }
+
       double height = CheckRules.phaseHeight(player.getHeight(), player.isSwimming() || player.getPose() == Pose.SWIMMING);
       double halfWidth = Math.max(0.1, (player.getWidth() > 0.0 ? player.getWidth() * 0.5 : 0.3) - 0.001);
-      return solidBlockInHitbox(location.getWorld(), location.getX(), location.getY(), location.getZ(), halfWidth, height);
+      return solidBlockInHitbox(
+         location.getX(), location.getY(), location.getZ(), halfWidth, height,
+         (blockX, blockY, blockZ) -> this.sampleBlock(world, blockX, blockY, blockZ)
+      );
    }
 
-   static String solidBlockInHitbox(World world, double x, double y, double z, double halfWidth, double height) {
-      if (world == null) {
+   static String solidBlockInHitbox(double x, double y, double z, double halfWidth, double height, PhaseBlockProbe probe) {
+      if (probe == null) {
          return null;
       }
 
@@ -92,24 +109,70 @@ public class PhaseCheck extends BaseCheck {
                   continue;
                }
 
-               Block block = world.getBlockAt(blockX, blockY, blockZ);
-               Material material = block.getType();
-               if (material.isAir() || isSoftPassable(material)) {
+               PhaseBlockSample sample = probe.sample(blockX, blockY, blockZ);
+               if (sample == null || sample.passThrough()) {
                   continue;
                }
 
-               if (material.isOccluding()) {
-                  return material.name();
+               if (sample.occluding()) {
+                  return sample.name();
                }
 
-               if (CollisionPredictor.overlapsShiftedAny(playerBox, block.getCollisionShape().getBoundingBoxes(), blockX, blockY, blockZ)) {
-                  return material.name();
+               if (CollisionPredictor.overlapsShiftedAny(playerBox, sample.collisionBoxes(), blockX, blockY, blockZ)) {
+                  return sample.name();
                }
             }
          }
       }
 
       return null;
+   }
+
+   private PhaseBlockSample sampleBlock(World world, int x, int y, int z) {
+      Block block = world.getBlockAt(x, y, z);
+      Material material = block.getType();
+      if (material.isAir() || isSoftPassable(material)) {
+         return PhaseBlockSample.passThroughBlock();
+      }
+
+      if (material.isOccluding()) {
+         return PhaseBlockSample.occluding(material.name());
+      }
+
+      return new PhaseBlockSample(material.name(), false, false, this.collisionBoxes(block));
+   }
+
+   private List<BoundingBox> collisionBoxes(Block block) {
+      if (block.getWorld() == null) {
+         return List.of();
+      }
+
+      BlockData data = block.getBlockData();
+      ShapeKey key = new ShapeKey(block.getWorld().getUID(), block.getX(), block.getY(), block.getZ());
+      long now = System.currentTimeMillis();
+      CachedShape cached = this.shapeCache.get(key);
+      if (cached != null && cached.data().equals(data) && now - cached.timeMs() <= SHAPE_CACHE_MS) {
+         return cached.boxes();
+      }
+
+      List<BoundingBox> boxes = new ArrayList<>();
+      for (BoundingBox box : block.getCollisionShape().getBoundingBoxes()) {
+         boxes.add(box.clone());
+      }
+
+      List<BoundingBox> immutable = List.copyOf(boxes);
+      if (this.shapeCache.size() >= MAX_SHAPE_CACHE) {
+         this.shapeCache.clear();
+      }
+
+      this.shapeCache.put(key, new CachedShape(data, immutable, now));
+      return immutable;
+   }
+
+   private record ShapeKey(UUID worldId, int x, int y, int z) {
+   }
+
+   private record CachedShape(BlockData data, List<BoundingBox> boxes, long timeMs) {
    }
 
    private static boolean isSoftPassable(Material material) {

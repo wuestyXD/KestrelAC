@@ -654,6 +654,10 @@ public class PlayerData {
       this.flagged = b;
    }
 
+   public void invalidateBlockSnapshot() {
+      this.blockSnapshotBucket = -1L;
+   }
+
    public void updateBlockSnapshot(Location location) {
       World world = location.getWorld();
       if (world == null) {

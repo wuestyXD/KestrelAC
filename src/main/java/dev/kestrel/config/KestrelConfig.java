@@ -50,7 +50,7 @@ public class KestrelConfig {
       YamlConfiguration defaultPunishments = this.loadDefaults("punishments.yml");
 
       this.cfg = this.loadUser("config.yml", configFile, defaultConfig);
-      if (legacyConfigVersion < 9) {
+      if (legacyConfigVersion < 10) {
          this.cfg.set("anticheat.config-version", legacyConfigVersion);
       }
 
@@ -342,6 +342,15 @@ public class KestrelConfig {
          configChanged = true;
       }
 
+      if (configVersion < 10) {
+         if (this.cfg.getInt("anticheat.anti-esp.cave-checks-per-tick", 80) == 200) {
+            this.cfg.set("anticheat.anti-esp.cave-checks-per-tick", 80);
+         }
+
+         this.cfg.set("anticheat.config-version", 10);
+         configChanged = true;
+      }
+
       if (configChanged) {
          this.saveYaml(new File(this.plugin.getDataFolder(), "config.yml"), this.cfg, "config.yml");
       }
@@ -593,7 +602,7 @@ public class KestrelConfig {
    }
 
    public int getAntiEspCaveChecksPerTick() {
-      return Math.max(20, this.cfg.getInt("anticheat.anti-esp.cave-checks-per-tick", 200));
+      return Math.max(20, this.cfg.getInt("anticheat.anti-esp.cave-checks-per-tick", 80));
    }
 
    public Material getAntiEspCaveReplacement() {

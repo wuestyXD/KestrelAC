@@ -107,7 +107,7 @@ public final class ConfigMerger {
 
    public static int readConfigVersion(File file) {
       if (file == null || !file.isFile()) {
-         return 9;
+         return 10;
       }
 
       try {

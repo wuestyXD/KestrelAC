@@ -223,27 +223,37 @@ public class KestrelCommand implements CommandExecutor, TabCompleter {
          case "cheat" -> {
             data.setMarkedCheat(true);
             data.setMarkedLegit(false);
-            Bukkit.getScheduler().runTaskAsynchronously(this.plugin, () -> {
-                  this.plugin.getCombatEngine().trainOnCheat(data);
-                  if (this.plugin.getLearningEngine() != null) {
-                     this.plugin.getLearningEngine().learn(data, true);
-                  }
-               });
+            this.trainAsync(data, true);
             sender.sendMessage(PREFIX + "§f" + target.getName() + " §7marked as §ccheat");
          }
          case "legit" -> {
             data.setMarkedLegit(true);
             data.setMarkedCheat(false);
-            Bukkit.getScheduler().runTaskAsynchronously(this.plugin, () -> {
-                  this.plugin.getCombatEngine().trainOnLegit(data);
-                  if (this.plugin.getLearningEngine() != null) {
-                     this.plugin.getLearningEngine().learn(data, false);
-                  }
-               });
+            this.trainAsync(data, false);
             sender.sendMessage(PREFIX + "§f" + target.getName() + " §7marked as §alegit");
          }
          default -> sender.sendMessage(PREFIX + "§cInvalid verdict. §7Use cheat or legit.");
       }
+   }
+
+   private void trainAsync(PlayerData data, boolean cheat) {
+      var combat = this.plugin.getCombatEngine();
+      var learning = this.plugin.getLearningEngine();
+      double[] combatFeatures = combat == null ? null : combat.snapshotFeatures(data);
+      double[] sessionFeatures = learning == null ? null : dev.kestrel.ml.SessionFeatures.extract(data);
+      Bukkit.getScheduler().runTaskAsynchronously(this.plugin, () -> {
+         if (combatFeatures != null) {
+            if (cheat) {
+               combat.trainOnCheat(combatFeatures);
+            } else {
+               combat.trainOnLegit(combatFeatures);
+            }
+         }
+
+         if (sessionFeatures != null) {
+            learning.learnSnapshot(sessionFeatures, cheat);
+         }
+      });
    }
 
    private void cmdReset(CommandSender sender, String[] args) {

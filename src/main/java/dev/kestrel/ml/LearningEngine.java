@@ -179,6 +179,10 @@ public class LearningEngine {
       this.learnFeatures(SessionFeatures.extract(data), cheat);
    }
 
+   public void learnSnapshot(double[] features, boolean cheat) {
+      this.learnFeatures(features, cheat);
+   }
+
    synchronized void learnFeatures(double[] features, boolean cheat) {
       if (features == null || features.length != SessionFeatures.FEATURE_COUNT) {
          return;
@@ -207,7 +211,8 @@ public class LearningEngine {
       this.realCheatCount = this.store.cheatCount();
       this.realLegitCount = this.store.legitCount();
       boolean baseline = this.baselineActive();
-      double baselineWeight = baseline ? baselineWeight(this.realCheatCount, this.realLegitCount) : 0.0;
+      int minSamples = this.plugin != null ? this.plugin.getKestrelConfig().getLearningMinSamples() : 20;
+      double baselineWeight = baseline ? baselineWeight(this.realCheatCount, this.realLegitCount, minSamples) : 0.0;
       double cheatTotal = realCheat + baselineWeight;
       double legitTotal = realLegit + baselineWeight;
       this.cheatCount = (int)Math.round(cheatTotal);
@@ -239,8 +244,17 @@ public class LearningEngine {
    }
 
    static double baselineWeight(int realCheatSessions, int realLegitSessions) {
+      return baselineWeight(realCheatSessions, realLegitSessions, 20);
+   }
+
+   static double baselineWeight(int realCheatSessions, int realLegitSessions, int minSamples) {
+      if (minSamples <= 0) {
+         return 0.0;
+      }
+
       int smaller = Math.max(0, Math.min(realCheatSessions, realLegitSessions));
-      return (double)BASELINE_WEIGHT / (1.0 + (double)smaller / 5.0);
+      double progress = (double)smaller / (double)minSamples;
+      return Math.max(0.0, (double)BASELINE_WEIGHT * (1.0 - progress));
    }
 
    private double gaussianLogLikelihood(double value, double mean, double variance) {

@@ -70,7 +70,7 @@ Built-in checks cover combat (KillAura, Reach, FastBow, AntiKnockback, optional 
 
 KillAura checks attack angle, hitbox ray misses, repeated rotation on stationary targets, rotation snaps before hits, multi-target bursts and CPS. Reach uses the item attack range component when available, fallback attribute values and a ping buffer. Speed and Flight account for sprinting, collisions, potions, ice, elytra and knockback.
 
-`algorithms.yml` sets `engine.mode` (`CHECKS`, `LEARNING` or `HYBRID`) and `engine.memory-limit-mb`. The learning store grows as sessions are added and starts small. Session files are kept in `plugins/KestrelAC/learning/`. Local scoring uses `gaussian`, `network` and `heuristic` algorithms; `gaussian` ships with a small baseline so it works before enough real sessions exist. An external HTTP provider can be configured with `engine.provider: api`; it falls back to local scoring on errors.
+`algorithms.yml` sets `engine.mode` (`CHECKS`, `LEARNING` or `HYBRID`) and `engine.memory-limit-mb`. The learning store grows as sessions are added and starts small. Session files are kept in `plugins/KestrelAC/learning/`. Local scoring uses `gaussian`, `network` and `heuristic` algorithms; `gaussian` ships with a baseline prior that fades out as real labeled sessions accumulate, and predictions stay neutral until both classes reach `engine.min-samples`. An external HTTP provider can be configured with `engine.provider: api`; it falls back to local scoring on errors.
 
 ## Anti-ESP and wall visibility
 

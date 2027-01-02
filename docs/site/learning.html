@@ -72,7 +72,7 @@
 </table></div>
 
 <h2>How to teach it</h2>
-<p>The Gaussian model starts with a built-in baseline (100 pseudo-sessions per class, <code>engine.baseline: true</code>), so it produces usable probabilities right after install. Real sessions are blended in: cheat labels are added when a player crosses punishment thresholds or with <code>/kestrel train cheat</code>, legit labels on quit for clean sessions after two minutes and with <code>/kestrel train legit</code>.</p>
+<p>The Gaussian model starts with a built-in baseline (100 pseudo-sessions per class, <code>engine.baseline: true</code>), but that prior fades as real sessions arrive and reaches zero when both classes reach <code>engine.min-samples</code>. Predictions stay neutral until real sessions exist for both classes. Cheat labels are added when a player crosses punishment thresholds or with <code>/kestrel train cheat</code>; legit labels are added on quit for clean sessions after two minutes and with <code>/kestrel train legit</code>.</p>
 <ol>
 <li>Watch a player long enough to produce a useful session.</li>
 <li>Run <code>/kestrel train cheat Player</code> or <code>/kestrel train legit Player</code>.</li>
