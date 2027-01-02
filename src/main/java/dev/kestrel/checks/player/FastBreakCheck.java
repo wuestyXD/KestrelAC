@@ -22,7 +22,9 @@ public class FastBreakCheck extends BaseCheck implements Listener {
       }
 
       Player player = event.getPlayer();
-      if (player.hasPermission("kestrel.bypass")) {
+      if (player.hasPermission("kestrel.bypass")
+         || player.getGameMode() == org.bukkit.GameMode.CREATIVE
+         || player.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
          return;
       }
 

@@ -5,7 +5,7 @@ public final class CheckRules {
    }
 
    public static boolean isScaffoldSuspicious(boolean underFeet, boolean close, boolean movingFast, float pitch) {
-      return underFeet && close && movingFast && pitch < -10.0F;
+      return underFeet && close && movingFast && pitch < 55.0F;
    }
 
    public static boolean isSpiderCandidate(double verticalSpeed, double horizontalSpeed, boolean climbableBlock) {

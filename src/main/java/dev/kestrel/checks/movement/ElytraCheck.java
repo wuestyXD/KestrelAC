@@ -65,7 +65,7 @@ public class ElytraCheck extends BaseCheck {
       double dy = from == null ? 0.0 : to.getY() - from.getY();
       double dxz = from == null ? 0.0 : Math.hypot(to.getX() - from.getX(), to.getZ() - from.getZ());
       long cooldownMs = this.plugin.getKestrelConfig().getLong("anticheat.checks.elytra.flag-cooldown-ms", 1500L);
-      double hardCap = this.plugin.getKestrelConfig().getDouble("anticheat.checks.elytra.hard-speed-cap", 6.5);
+      double hardCap = this.plugin.getKestrelConfig().getDouble("anticheat.checks.elytra.hard-speed-cap", 12.0);
       long boostGraceMs = this.plugin.getKestrelConfig().getLong("anticheat.checks.elytra.boost-grace-ms", 4000L);
       boolean boosted = data.getLastElytraBoostMs() > 0L && now - data.getLastElytraBoostMs() <= boostGraceMs;
       if (!onGround && !boosted) {

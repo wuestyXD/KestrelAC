@@ -32,6 +32,9 @@ checks:
     # Сколько разных целей в одном окне считаются мультицелью.
     multi-target-count: 4
     multi-target-window-ms: 500
+    # Эвристики ниже по умолчанию выключены: на фликшотах и в групповом PvP бывают ложные срабатывания.
+    snap-enabled: false
+    multi-target-enabled: false
     flag-threshold: 20
 
   # Reach: удар дальше допустимой дистанции с учётом оружия и пинга.
@@ -40,11 +43,14 @@ checks:
     max-reach: 3.05
     flag-threshold: 20
 
-  # AutoArmor по умолчанию выключен: на старых протоколах может работать нестабильно.
+  # AutoArmor опционален и по умолчанию выключен: ловит быструю смену брони,
+  # но может срабатывать на плагины, которые выдают броню скриптом.
   autoarmor:
-    enabled: true
+    enabled: false
     flag-threshold: 10
-    min-equip-ticks: 1
+    min-equip-ticks: 2
+    window-ticks: 4
+    required-changes: 3
 
   # FastBow: слишком быстрый натяг лука.
   fastbow:

@@ -40,6 +40,7 @@ public class KestrelConfig {
       File algorithmsFile = new File(folder, "algorithms.yml");
       File punishmentsFile = new File(folder, "punishments.yml");
       boolean hadChecksFile = checksFile.exists();
+      int legacyConfigVersion = ConfigMerger.readConfigVersion(configFile);
 
       YamlConfiguration defaultConfig = this.loadDefaults("config.yml");
       YamlConfiguration defaultChecks = this.loadDefaults("checks.yml");
@@ -47,6 +48,10 @@ public class KestrelConfig {
       YamlConfiguration defaultPunishments = this.loadDefaults("punishments.yml");
 
       this.cfg = this.loadUser("config.yml", configFile, defaultConfig);
+      if (legacyConfigVersion < 8) {
+         this.cfg.set("anticheat.config-version", legacyConfigVersion);
+      }
+
       this.checks = this.loadUser("checks.yml", checksFile, defaultChecks);
       this.algorithms = this.loadUser("algorithms.yml", algorithmsFile, defaultAlgorithms);
       this.punishments = this.loadUser("punishments.yml", punishmentsFile, defaultPunishments);
@@ -61,13 +66,7 @@ public class KestrelConfig {
             checksChanged = true;
          }
 
-         if (hadChecksFile) {
-            checksChanged |= ConfigMerger.copyMissing(legacyChecks, target);
-         } else {
-            ConfigMerger.copyOverwrite(legacyChecks, target);
-            checksChanged = true;
-         }
-
+         checksChanged |= ConfigMerger.migrateChecksSection(legacyChecks, target, hadChecksFile);
          this.cfg.set("anticheat.checks", null);
          configChanged = true;
       }
@@ -542,7 +541,7 @@ public class KestrelConfig {
    }
 
    public double getAntiEspMaxDistance() {
-      return this.cfg.getDouble("anticheat.anti-esp.max-distance", 48.0);
+      return this.cfg.getDouble("anticheat.anti-esp.max-distance", 64.0);
    }
 
    public Material getAntiEspReplacement() {
@@ -667,15 +666,15 @@ public class KestrelConfig {
    }
 
    public double getMaxCps(String check) {
-      return this.checks.getDouble("checks." + check + ".max-cps", 20.0);
+      return this.checks.getDouble("checks." + check + ".max-cps", 30.0);
    }
 
    public double getMaxReach(String check) {
-      return this.checks.getDouble("checks." + check + ".max-reach", 3.1);
+      return this.checks.getDouble("checks." + check + ".max-reach", 3.05);
    }
 
    public double getAngleThreshold() {
-      return this.checks.getDouble("checks.killaura.angle-threshold", 90.0);
+      return this.checks.getDouble("checks.killaura.angle-threshold", 75.0);
    }
 
    public double getKillAuraHitboxMargin() {
@@ -710,16 +709,24 @@ public class KestrelConfig {
       return Math.max(100L, Math.min(3000L, this.checks.getLong("checks.killaura.multi-target-window-ms", 500L)));
    }
 
+   public boolean isKillAuraSnapEnabled() {
+      return this.checks.getBoolean("checks.killaura.snap-enabled", false);
+   }
+
+   public boolean isKillAuraMultiTargetEnabled() {
+      return this.checks.getBoolean("checks.killaura.multi-target-enabled", false);
+   }
+
    public double getMaxSpeedMultiplier() {
       return this.checks.getDouble("checks.speed.max-speed-multiplier", 1.25);
    }
 
    public double getTimerMaxDeviation() {
-      return this.checks.getDouble("checks.timer.max-deviation", 0.15);
+      return this.checks.getDouble("checks.timer.max-deviation", 0.10);
    }
 
    public double getMinScaffoldRatio() {
-      return this.checks.getDouble("checks.scaffold.min-scaffold-ratio", 0.7);
+      return this.checks.getDouble("checks.scaffold.min-scaffold-ratio", 0.8);
    }
 
    public double getInventoryMoveMinSpeed() {
@@ -743,11 +750,11 @@ public class KestrelConfig {
    }
 
    public double getFlightOffsetThreshold() {
-      return this.checks.getDouble("checks.flight.offset-threshold", 0.5);
+      return this.checks.getDouble("checks.flight.offset-threshold", 0.05);
    }
 
    public int getFlightRequiredStreak() {
-      return this.checks.getInt("checks.flight.required-streak", 5);
+      return this.checks.getInt("checks.flight.required-streak", 3);
    }
 
    public long getTeleportGraceMs() {
@@ -759,7 +766,7 @@ public class KestrelConfig {
    }
 
    public long getVelocityGraceMs() {
-      return this.checks.getLong("checks.movement.velocity-grace-ms", 500L);
+      return this.checks.getLong("checks.movement.velocity-grace-ms", 800L);
    }
 
    public double getSpeedMultiplier() {
@@ -789,7 +796,7 @@ public class KestrelConfig {
    }
 
    public int getMinWallTicks() {
-      return this.checks.getInt("checks.spider.min-wall-ticks", 5);
+      return this.checks.getInt("checks.spider.min-wall-ticks", 10);
    }
 
    public int getMinPhaseTicks() {

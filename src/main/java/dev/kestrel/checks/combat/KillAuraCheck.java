@@ -41,25 +41,29 @@ public class KillAuraCheck extends BaseCheck {
             this.flag(player, data, String.format(Locale.ROOT, "angle=%.1f° (max=%.1f°)", angle, maxAngle), 4);
          }
 
-         String targetBurst = data.registerTargetBurst(
-            target.getUniqueId(),
-            nowMs,
-            this.plugin.getKestrelConfig().getKillAuraMultiTargetCount(),
-            this.plugin.getKestrelConfig().getKillAuraMultiTargetWindowMs()
-         );
-         if (targetBurst != null) {
-            this.flag(player, data, targetBurst, 2);
+         if (this.plugin.getKestrelConfig().isKillAuraMultiTargetEnabled()) {
+            String targetBurst = data.registerTargetBurst(
+               target.getUniqueId(),
+               nowMs,
+               this.plugin.getKestrelConfig().getKillAuraMultiTargetCount(),
+               this.plugin.getKestrelConfig().getKillAuraMultiTargetWindowMs()
+            );
+            if (targetBurst != null) {
+               this.flag(player, data, targetBurst, 2);
+            }
          }
 
-         String snapDetail = data.registerSnapAttack(
-            nowMs,
-            this.plugin.getKestrelConfig().getKillAuraSnapAngle(),
-            this.plugin.getKestrelConfig().getKillAuraSnapWindowMs(),
-            this.plugin.getKestrelConfig().getKillAuraSnapRequired(),
-            this.plugin.getKestrelConfig().getKillAuraSnapResetMs()
-         );
-         if (snapDetail != null) {
-            this.flag(player, data, snapDetail, 1);
+         if (this.plugin.getKestrelConfig().isKillAuraSnapEnabled()) {
+            String snapDetail = data.registerSnapAttack(
+               nowMs,
+               this.plugin.getKestrelConfig().getKillAuraSnapAngle(),
+               this.plugin.getKestrelConfig().getKillAuraSnapWindowMs(),
+               this.plugin.getKestrelConfig().getKillAuraSnapRequired(),
+               this.plugin.getKestrelConfig().getKillAuraSnapResetMs()
+            );
+            if (snapDetail != null) {
+               this.flag(player, data, snapDetail, 1);
+            }
          }
 
          double margin = Math.max(0.0, this.plugin.getKestrelConfig().getKillAuraHitboxMargin())

@@ -13,7 +13,6 @@ import com.comphenix.protocol.wrappers.EnumWrappers.PlayerDigType;
 import com.comphenix.protocol.wrappers.MovingObjectPositionBlock;
 import com.comphenix.protocol.wrappers.WrappedEnumEntityUseAction;
 import dev.kestrel.KestrelAC;
-import dev.kestrel.checks.combat.AntiKnockbackCheck;
 import dev.kestrel.checks.combat.FastBowCheck;
 import dev.kestrel.checks.combat.KillAuraCheck;
 import dev.kestrel.checks.combat.ReachCheck;
@@ -26,7 +25,6 @@ import dev.kestrel.checks.movement.SpeedCheck;
 import dev.kestrel.checks.movement.SpiderCheck;
 import dev.kestrel.checks.movement.TimerCheck;
 import dev.kestrel.checks.player.BadPacketsCheck;
-import dev.kestrel.checks.player.FastPlaceCheck;
 import dev.kestrel.checks.player.InventoryMoveCheck;
 import dev.kestrel.checks.player.ScaffoldCheck;
 import dev.kestrel.data.PlayerData;
@@ -53,7 +51,6 @@ public class PacketManager {
    private final KillAuraCheck killAura;
    private final ReachCheck reach;
    private final FastBowCheck fastBow;
-   private final AntiKnockbackCheck antiKnockback;
    private final FlightCheck flight;
    private final ElytraCheck elytra;
    private final SpeedCheck speed;
@@ -62,7 +59,6 @@ public class PacketManager {
    private final NoFallCheck noFall;
    private final PhaseCheck phase;
    private final TimerCheck timer;
-   private final FastPlaceCheck fastPlace;
    private final BadPacketsCheck badPackets;
    private final ScaffoldCheck scaffold;
    private final InventoryMoveCheck inventoryMove;
@@ -74,7 +70,6 @@ public class PacketManager {
       this.killAura = new KillAuraCheck(plugin);
       this.reach = new ReachCheck(plugin);
       this.fastBow = new FastBowCheck(plugin);
-      this.antiKnockback = new AntiKnockbackCheck(plugin);
       this.flight = new FlightCheck(plugin);
       this.elytra = new ElytraCheck(plugin);
       this.speed = new SpeedCheck(plugin);
@@ -83,7 +78,6 @@ public class PacketManager {
       this.noFall = new NoFallCheck(plugin);
       this.phase = new PhaseCheck(plugin);
       this.timer = new TimerCheck(plugin);
-      this.fastPlace = new FastPlaceCheck(plugin);
       this.badPackets = new BadPacketsCheck(plugin);
       this.scaffold = new ScaffoldCheck(plugin);
       this.inventoryMove = new InventoryMoveCheck(plugin);
@@ -601,7 +595,6 @@ public class PacketManager {
                   this.plugin.getExtensionManager().onAttack(player, data, attack.entityId());
                }
             } else if (action instanceof UseItemOnAction useOn) {
-               this.fastPlace.checkPlace(player, data, useOn.blockX(), useOn.blockY(), useOn.blockZ());
                this.scaffold.checkPlace(player, data, useOn.blockX(), useOn.blockY(), useOn.blockZ(), useOn.face());
                if (this.plugin.getScriptManager() != null) {
                   this.plugin.getScriptManager().onBlockPlace(player, data, useOn.blockX(), useOn.blockY(), useOn.blockZ(), useOn.face());

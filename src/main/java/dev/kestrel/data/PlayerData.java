@@ -146,7 +146,7 @@ public class PlayerData {
    private final ViolationLedger violations = new ViolationLedger();
    private boolean flagged = false;
    private boolean whitelisted = false;
-   private PredictionResult lastPrediction = null;
+   private volatile PredictionResult lastPrediction = null;
    private boolean movementDebug = false;
    private boolean frozen = false;
    private boolean markedCheat = false;
@@ -738,11 +738,11 @@ public class PlayerData {
       this.whitelisted = b;
    }
 
-   public PredictionResult getLastPrediction() {
+   public synchronized PredictionResult getLastPrediction() {
       return this.lastPrediction;
    }
 
-   public void setLastPrediction(PredictionResult p) {
+   public synchronized void setLastPrediction(PredictionResult p) {
       this.lastPrediction = p;
    }
    

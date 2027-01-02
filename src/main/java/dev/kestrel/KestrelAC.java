@@ -6,6 +6,7 @@ import dev.kestrel.checks.combat.AutoArmorCheck;
 import dev.kestrel.checks.combat.FastBowCheck;
 import dev.kestrel.checks.movement.NoFallCheck;
 import dev.kestrel.checks.player.FastBreakCheck;
+import dev.kestrel.checks.player.FastPlaceCheck;
 import dev.kestrel.checks.player.InventoryMoveCheck;
 import dev.kestrel.checks.player.RegenCheck;
 import dev.kestrel.commands.KestrelCommand;
@@ -54,7 +55,6 @@ public final class KestrelAC extends JavaPlugin {
       String ver = this.getDescription().getVersion();
       this.getLogger().info("KestrelAC " + ver);
       this.saveDefaultConfig();
-      this.saveSubConfig("checks.yml");
       this.saveSubConfig("algorithms.yml");
       this.saveSubConfig("punishments.yml");
       this.kestrelConfig = new KestrelConfig(this);
@@ -110,6 +110,7 @@ public final class KestrelAC extends JavaPlugin {
       new RegenCheck(this);
       new AutoArmorCheck(this);
       new FastBreakCheck(this);
+      new FastPlaceCheck(this);
       PluginCommand cmd = this.getCommand("kestrel");
       if (cmd != null) {
          KestrelCommand nacCmd = new KestrelCommand(this);

@@ -1,8 +1,10 @@
 package dev.kestrel.config;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
 
 public final class ConfigMerger {
    private ConfigMerger() {
@@ -87,6 +89,34 @@ public final class ConfigMerger {
          } else {
             to.set(key, value);
          }
+      }
+   }
+
+   public static boolean migrateChecksSection(ConfigurationSection legacy, ConfigurationSection target, boolean targetExisted) {
+      if (legacy == null || target == null) {
+         return false;
+      }
+
+      if (targetExisted) {
+         return copyMissing(legacy, target);
+      }
+
+      copyOverwrite(legacy, target);
+      return true;
+   }
+
+   public static int readConfigVersion(File file) {
+      if (file == null || !file.isFile()) {
+         return 8;
+      }
+
+      try {
+         YamlConfiguration raw = new YamlConfiguration();
+         raw.options().parseComments(true);
+         raw.load(file);
+         return raw.getInt("anticheat.config-version", 1);
+      } catch (Exception exception) {
+         return 1;
       }
    }
 }

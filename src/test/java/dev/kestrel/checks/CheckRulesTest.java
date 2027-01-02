@@ -8,12 +8,12 @@ import org.junit.jupiter.api.Test;
 
 class CheckRulesTest {
    @Test
-   void scaffoldDoesNotFlagNormalSpeedBridging() {
-      assertFalse(CheckRules.isScaffoldSuspicious(true, true, true, 0.0F));
-      assertFalse(CheckRules.isScaffoldSuspicious(true, true, true, 45.0F));
-      assertFalse(CheckRules.isScaffoldSuspicious(false, true, true, -30.0F));
-      assertFalse(CheckRules.isScaffoldSuspicious(true, true, false, -30.0F));
-      assertTrue(CheckRules.isScaffoldSuspicious(true, true, true, -25.0F));
+   void scaffoldFlagsFastUnderfootPlacementWithoutDeepDownLook() {
+      assertTrue(CheckRules.isScaffoldSuspicious(true, true, true, 0.0F));
+      assertTrue(CheckRules.isScaffoldSuspicious(true, true, true, 40.0F));
+      assertFalse(CheckRules.isScaffoldSuspicious(true, true, true, 60.0F));
+      assertFalse(CheckRules.isScaffoldSuspicious(false, true, true, 10.0F));
+      assertFalse(CheckRules.isScaffoldSuspicious(true, true, false, 10.0F));
    }
 
    @Test

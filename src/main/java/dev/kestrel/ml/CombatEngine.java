@@ -314,6 +314,12 @@ public class CombatEngine {
    }
 
    private double[] extractFeatures(PlayerData data) {
+      synchronized (data) {
+         return this.extractFeaturesLocked(data);
+      }
+   }
+
+   private double[] extractFeaturesLocked(PlayerData data) {
       int combatVL = (int)Math.floor(data.getViolationLevel("KillAura")
          + data.getViolationLevel("Reach")
          + data.getViolationLevel("AutoArmor")

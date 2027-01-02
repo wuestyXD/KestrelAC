@@ -5,9 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Test;
 
 class ConfigMergerTest {
@@ -63,5 +67,36 @@ class ConfigMergerTest {
       assertFalse(existing.getBoolean("speed.enabled"));
       assertEquals(42, existing.getInt("speed.flag-threshold"));
       assertFalse(ConfigMerger.copyMissing(legacy, existing));
+   }
+
+   @Test
+   void migratesLegacyChecksIntoNewFileAndIntoExistingFile() throws Exception {
+      YamlConfiguration defaults = yaml("checks:\n  speed:\n    enabled: true\n    flag-threshold: 15\n");
+      YamlConfiguration fresh = yaml("checks:\n  speed:\n    enabled: true\n    flag-threshold: 15\n");
+      YamlConfiguration legacy = yaml("speed:\n  enabled: false\n  flag-threshold: 42\n");
+      ConfigurationSection freshRoot = fresh.getConfigurationSection("checks");
+      assertTrue(ConfigMerger.migrateChecksSection(legacy, freshRoot, false));
+      assertFalse(freshRoot.getBoolean("speed.enabled"));
+      assertEquals(42, freshRoot.getInt("speed.flag-threshold"));
+
+      YamlConfiguration existing = yaml("checks:\n  speed:\n    enabled: true\n");
+      ConfigurationSection existingRoot = existing.getConfigurationSection("checks");
+      assertTrue(ConfigMerger.migrateChecksSection(legacy, existingRoot, true));
+      assertTrue(existingRoot.getBoolean("speed.enabled"));
+      assertEquals(42, existingRoot.getInt("speed.flag-threshold"));
+      assertFalse(ConfigMerger.migrateChecksSection(legacy, existingRoot, true));
+   }
+
+   @Test
+   void readsLegacyConfigVersionBeforeDefaultsAreMerged(@TempDir Path dir) throws Exception {
+      File missing = new File(dir.toFile(), "missing.yml");
+      assertEquals(8, ConfigMerger.readConfigVersion(missing));
+      File legacy = new File(dir.toFile(), "legacy.yml");
+      YamlConfiguration old = yaml("anticheat:\n  debug: true\n");
+      old.save(legacy);
+      assertEquals(1, ConfigMerger.readConfigVersion(legacy));
+      YamlConfiguration current = yaml("anticheat:\n  config-version: 8\n");
+      current.save(legacy);
+      assertEquals(8, ConfigMerger.readConfigVersion(legacy));
    }
 }

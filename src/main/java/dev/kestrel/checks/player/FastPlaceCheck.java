@@ -3,30 +3,38 @@ package dev.kestrel.checks.player;
 import dev.kestrel.KestrelAC;
 import dev.kestrel.checks.BaseCheck;
 import dev.kestrel.data.PlayerData;
-import org.bukkit.Material;
+import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockPlaceEvent;
 
-public class FastPlaceCheck extends BaseCheck {
+public class FastPlaceCheck extends BaseCheck implements Listener {
    public FastPlaceCheck(KestrelAC plugin) {
       super(plugin, "FastPlace", "Player");
+      plugin.getServer().getPluginManager().registerEvents(this, plugin);
    }
 
-   public void checkPlace(Player player, PlayerData data, int blockX, int blockY, int blockZ) {
-      if (!this.isEnabled("fastplace") || this.isLagging(data) || blockX == Integer.MIN_VALUE) {
+   @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+   public void onBlockPlace(BlockPlaceEvent event) {
+      if (!this.isEnabled("fastplace")) {
          return;
       }
 
-      Material clicked = player.getWorld().getBlockAt(blockX, blockY, blockZ).getType();
-      if (!player.isSneaking() && clicked.isInteractable()) {
+      Player player = event.getPlayer();
+      if (player.hasPermission("kestrel.bypass")
+         || player.getGameMode() == GameMode.CREATIVE
+         || player.getGameMode() == GameMode.SPECTATOR) {
          return;
       }
 
-      if (!isBlockItem(player.getInventory().getItemInMainHand()) && !isBlockItem(player.getInventory().getItemInOffHand())) {
+      PlayerData data = this.plugin.getPlayerDataManager().get(player.getUniqueId());
+      if (data == null || data.isWhitelisted() || this.isLagging(data)) {
          return;
       }
 
-      int maxPerSec = this.plugin.getKestrelConfig().getInt("anticheat.checks.fastplace.max-place-per-second", 16);
+      int maxPerSec = this.plugin.getKestrelConfig().getInt("anticheat.checks.fastplace.max-place-per-second", 20);
       long now = System.currentTimeMillis();
       if (now - data.getPlaceSecondStart() > 1000L) {
          data.setPlaceSecondStart(now);
@@ -39,9 +47,5 @@ public class FastPlaceCheck extends BaseCheck {
       }
 
       data.setLastPlaceTick(this.plugin.getServer().getCurrentTick());
-   }
-
-   private static boolean isBlockItem(ItemStack item) {
-      return item != null && item.getType() != Material.AIR && item.getType().isBlock();
    }
 }
